@@ -2366,9 +2366,10 @@ router.delete("/:taskId/checklist/:itemId", requireResourceAccess("task", "taskI
 
 router.patch("/:taskId/checklist/:itemId", requireResourceAccess("task", "taskId"), async (req: Request, res: Response) => {
   try {
-    const { done, text, subItems, subItemId, subDone, subText, itemText } = req.body;
+    const { done, text, subItems, subItemId, subDone, subText, itemText, itemIndex, subIndex } = req.body;
     const taskId = String(req.params["taskId"] || "");
-    const itemId = String(req.params["itemId"] || "");
+    const rawItemId = String(req.params["itemId"] || "");
+    const decodedItemId = decodeURIComponent(rawItemId).trim();
     const task = await Task.findById(taskId);
     if (!task) {
       res.status(404).json({ message: "Task not found" });
@@ -2376,19 +2377,32 @@ router.patch("/:taskId/checklist/:itemId", requireResourceAccess("task", "taskId
     }
 
     let item = task.checklist.find(
-      (c) => (c as any)._id?.toString() === itemId || c.id === itemId,
+      (c) =>
+        (c as any)._id?.toString() === rawItemId ||
+        (c as any)._id?.toString() === decodedItemId ||
+        c.id === rawItemId ||
+        c.id === decodedItemId,
     );
-    if (!item && /^\d+$/.test(itemId)) {
-      const idx = parseInt(itemId, 10);
+    if (!item && (/^\d+$/.test(rawItemId) || /^\d+$/.test(decodedItemId))) {
+      const idx = parseInt(rawItemId || decodedItemId, 10);
       if (idx >= 0 && idx < task.checklist.length) {
         item = task.checklist[idx];
       }
     }
-    if (!item && itemText) {
-      item = task.checklist.find((c) => c.text === itemText);
+    if (!item && itemIndex !== undefined && typeof itemIndex === "number" && itemIndex >= 0 && itemIndex < task.checklist.length) {
+      item = task.checklist[itemIndex];
     }
-    if (!item && text) {
-      item = task.checklist.find((c) => c.text === text);
+    if (!item && itemText) {
+      const targetText = String(itemText).trim().toLowerCase();
+      item = task.checklist.find((c) => c.text && c.text.trim().toLowerCase() === targetText);
+    }
+    if (!item && decodedItemId) {
+      const targetText = decodedItemId.toLowerCase();
+      item = task.checklist.find((c) => c.text && c.text.trim().toLowerCase() === targetText);
+    }
+    if (!item && text && !subItemId) {
+      const targetText = String(text).trim().toLowerCase();
+      item = task.checklist.find((c) => c.text && c.text.trim().toLowerCase() === targetText);
     }
     if (!item) {
       res.status(404).json({ message: "Checklist item not found" });
@@ -2404,7 +2418,7 @@ router.patch("/:taskId/checklist/:itemId", requireResourceAccess("task", "taskId
         }
       }
     }
-    if (text !== undefined && typeof text === "string" && text.trim()) {
+    if (text !== undefined && typeof text === "string" && text.trim() && !subItemId) {
       item.text = sanitizeInputText(text, 500);
     }
     if (Array.isArray(subItems)) {
@@ -2417,21 +2431,33 @@ router.patch("/:taskId/checklist/:itemId", requireResourceAccess("task", "taskId
     }
 
     // Direct sub-item update inside item payload if provided
-    if (subItemId && Array.isArray(item.subItems)) {
-      let sub = item.subItems.find((s) => (s as any)._id?.toString() === subItemId || s.id === subItemId);
-      if (!sub && /^\d+$/.test(subItemId)) {
-        const sIdx = parseInt(subItemId, 10);
-        if (sIdx >= 0 && sIdx < item.subItems.length) {
-          sub = item.subItems[sIdx];
-        }
+    if (!Array.isArray(item.subItems)) {
+      item.subItems = [];
+    }
+
+    if (subItemId !== undefined || subDone !== undefined || subText !== undefined || subIndex !== undefined) {
+      const rawSubId = subItemId ? String(subItemId).trim() : "";
+      const decodedSubId = rawSubId ? decodeURIComponent(rawSubId).trim() : "";
+      const isSubNumeric = rawSubId ? /^\d+$/.test(rawSubId) : false;
+      const subNum = isSubNumeric ? parseInt(rawSubId, 10) : (typeof subIndex === "number" ? subIndex : -1);
+
+      let sub = item.subItems.find((s: any, idx: number) => {
+        if (rawSubId && ((s as any)._id?.toString() === rawSubId || (s as any)._id?.toString() === decodedSubId)) return true;
+        if (rawSubId && (s.id === rawSubId || s.id === decodedSubId)) return true;
+        if (subNum >= 0 && idx === subNum) return true;
+        if (rawSubId && s.text && (s.text.trim().toLowerCase() === rawSubId.toLowerCase() || s.text.trim().toLowerCase() === decodedSubId.toLowerCase())) return true;
+        return false;
+      });
+
+      if (!sub && req.body.oldText) {
+        const targetOld = String(req.body.oldText).trim().toLowerCase();
+        sub = item.subItems.find((s: any) => s.text && s.text.trim().toLowerCase() === targetOld);
       }
-      if (!sub) {
-        // Fallback: match by current subItemId if it was passed as the existing text or oldText
-        const oldText = (req.body.oldText || subItemId || "").trim();
-        if (oldText) {
-          sub = item.subItems.find((s) => s.text === oldText);
-        }
+      if (!sub && (subText || text)) {
+        const targetText = String(subText || text).trim().toLowerCase();
+        sub = item.subItems.find((s: any) => s.text && s.text.trim().toLowerCase() === targetText);
       }
+
       if (sub) {
         if (subDone !== undefined) sub.done = Boolean(subDone);
         if (subText !== undefined && typeof subText === "string" && subText.trim()) {
@@ -2442,7 +2468,7 @@ router.patch("/:taskId/checklist/:itemId", requireResourceAccess("task", "taskId
 
     // Auto-update parent item done if all subitems are done
     if (Array.isArray(item.subItems) && item.subItems.length > 0) {
-      const allSubsDone = item.subItems.every((s) => s.done);
+      const allSubsDone = item.subItems.every((s: any) => s.done);
       if (allSubsDone && !item.done) {
         item.done = true;
       }
@@ -2593,7 +2619,9 @@ router.patch("/:taskId/checklist/:itemId", requireResourceAccess("task", "taskId
       resource: "task",
       resourceId: task._id.toString(),
       resourceName: task.title,
-      details: text !== undefined ? `Checklist item edited: "${item.text}"` : `Checklist item ${done ? "completed" : "uncompleted"}`,
+      details: subItemId !== undefined || subDone !== undefined
+        ? `Checklist sub-item ${subDone ? "completed" : "uncompleted"}: "${subText || text || ""}"`
+        : (text !== undefined ? `Checklist item edited: "${item.text}"` : `Checklist item ${done ? "completed" : "uncompleted"}`),
       ip: req.ip,
       userAgent: req.headers["user-agent"],
     });

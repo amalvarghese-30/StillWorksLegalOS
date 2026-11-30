@@ -374,10 +374,27 @@ export function useToggleChecklistSubItem() {
   return useMutation<
     { task: TaskRecord },
     Error,
-    { taskId: string; itemId: string; subId: string; done?: boolean; text?: string; subText?: string }
+    {
+      taskId: string;
+      itemId: string;
+      subId: string;
+      done?: boolean;
+      text?: string;
+      subText?: string;
+      itemText?: string;
+      itemIndex?: number;
+      subIndex?: number;
+    }
   >({
-    mutationFn: ({ taskId, itemId, subId, done, text, subText }) =>
-      api.patch(`/tasks/${taskId}/checklist/${encodeURIComponent(itemId)}`, { subItemId: subId, subDone: done, subText: text || subText }),
+    mutationFn: ({ taskId, itemId, subId, done, text, subText, itemText, itemIndex, subIndex }) =>
+      api.patch(`/tasks/${taskId}/checklist/${encodeURIComponent(itemId)}`, {
+        subItemId: subId,
+        subDone: done,
+        subText: text || subText,
+        itemText,
+        itemIndex,
+        subIndex,
+      }),
     onSuccess: (res, vars) => {
       if (res?.task) updateTaskInQueryCache(qc, res.task);
       qc.invalidateQueries({ queryKey: taskKeys.detail(vars.taskId) });

@@ -6492,8 +6492,8 @@ const { NotificationService } = await import("../services/notifications.js");
       "S42-04b: Postponing reminder does NOT alter contractual task deadline"
     );
 
-    // 7. Postpone with arbitrary future date (e.g. Nov 28, 2026 - weeks/months ahead)
-    const futureDate = new Date("2026-11-28T10:00:00.000Z");
+    // 7. Postpone with arbitrary future date (e.g. weeks/months ahead)
+    const futureDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
     const customPostponeRes = await request(app)
       .post(`/api/tasks/${task2._id}/reminders/postpone`)
       .set("Authorization", `Bearer ${tokenA}`)
@@ -6501,7 +6501,7 @@ const { NotificationService } = await import("../services/notifications.js");
         postponeUntil: futureDate.toISOString(),
         reason: "Revenue hearing scheduled for late November 2026",
       });
-    assert(customPostponeRes.status === 200, "S42-05a: Postpone to custom future date (Nov 28, 2026) succeeds (200)");
+    assert(customPostponeRes.status === 200, "S42-05a: Postpone to custom future date succeeds (200)");
     assert(customPostponeRes.body?.postponedUntil === futureDate.toISOString(), "S42-05b: Returns exact future postponement timestamp");
 
     // 8. Verify suppression in GET /api/tasks/pending-reminders
@@ -7662,6 +7662,14 @@ const { NotificationService } = await import("../services/notifications.js");
     assert(addSubRes.body.task.checklist[0].subItems[0].text === "Check 30 years search report", "S48-20: Subitem text saved");
     const subId = addSubRes.body.task.checklist[0].subItems[0]._id || addSubRes.body.task.checklist[0].subItems[0].id;
     assert(Boolean(subId), "S48-21: Subitem has valid persistent ID");
+
+    // 6b. Toggle subitem via PATCH /:taskId/checklist/:itemId with subItemId & subDone
+    const toggleSubRes = await request(app)
+      .patch(`/api/tasks/${createdTask._id}/checklist/${firstItemId}`)
+      .set("Authorization", `Bearer ${s48StaffBToken}`)
+      .send({ subItemId: subId, subDone: true, subText: "Check 30 years search report", itemText: "Collect 7/12 extract" });
+    assert(toggleSubRes.status === 200, "S48-21a: Toggle checklist subitem returns 200");
+    assert(toggleSubRes.body.task.checklist[0].subItems[0].done === true, "S48-21b: Subitem is marked done");
 
     // 7. Inline edit checklist step
     const editStepRes = await request(app)

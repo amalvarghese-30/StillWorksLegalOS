@@ -165,6 +165,17 @@ export async function canAccessTask(
     if (wasInvolved) return true;
   }
 
+  // 4. Case association: if task belongs to a case the user has access to
+  if (task.caseId) {
+    const caseAllowed = await canAccessCase(userId, userRole, task.caseId.toString(), userPermissions);
+    if (caseAllowed) return true;
+  }
+
+  // 5. Unassigned task: firm employees with tasks permission can access
+  if (!assignedStr && assignedUsers.length === 0 && userPermissions?.["tasks"] !== false) {
+    return true;
+  }
+
   return false;
 }
 

@@ -492,13 +492,16 @@ function TaskDetailDialogInner({
     );
 
     try {
-      await toggleItem.mutateAsync({
+      const res = await toggleItem.mutateAsync({
         taskId: activeTask._id,
         itemId: targetId || String(idx),
         done: nextDone,
         text: item.text,
         itemText: item.text,
       });
+      if (res?.task?.checklist) {
+        setLiveChecklist(res.task.checklist);
+      }
       if (nextDone && doneCount + 1 === total) {
         toast.success("All checklist items completed!");
       }
@@ -622,13 +625,16 @@ function TaskDetailDialogInner({
     setEditingSubText("");
 
     try {
-      await updateSubItem.mutateAsync({
+      const res = await updateSubItem.mutateAsync({
         taskId: activeTask._id,
         itemId: parentId,
         subId: subIdentifier,
         text: trimmed,
         oldText,
       });
+      if (res?.task?.checklist) {
+        setLiveChecklist(res.task.checklist);
+      }
       toast.success("Subtask updated");
     } catch (err) {
       console.error("Failed to update subtask:", err);
@@ -665,12 +671,15 @@ function TaskDetailDialogInner({
     );
 
     try {
-      await deleteSubItem.mutateAsync({
+      const res = await deleteSubItem.mutateAsync({
         taskId: activeTask._id,
         itemId: parentId,
         subId: subIdentifier,
         subText: sub.text,
       });
+      if (res?.task?.checklist) {
+        setLiveChecklist(res.task.checklist);
+      }
       toast.success("Subtask deleted");
     } catch (err) {
       console.error("Failed to delete subtask:", err);
@@ -709,14 +718,20 @@ function TaskDetailDialogInner({
     );
 
     try {
-      await toggleSubItem.mutateAsync({
+      const res = await toggleSubItem.mutateAsync({
         taskId: activeTask._id,
         itemId: parentId,
         subId,
         done: nextDone,
         text: sub.text,
         subText: sub.text,
+        itemText: item.text,
+        itemIndex: itemIdx,
+        subIndex: subIdx,
       });
+      if (res?.task?.checklist) {
+        setLiveChecklist(res.task.checklist);
+      }
     } catch (err) {
       console.error("Failed to toggle sub-item:", err);
       setLiveChecklist(activeTask.checklist ?? []);
@@ -744,11 +759,14 @@ function TaskDetailDialogInner({
     setNewSubItemText((prev) => ({ ...prev, [itemId]: "" }));
 
     try {
-      await addSubItem.mutateAsync({
+      const res = await addSubItem.mutateAsync({
         taskId: activeTask._id,
         itemId,
         text,
       });
+      if (res?.task?.checklist) {
+        setLiveChecklist(res.task.checklist);
+      }
       toast.success("Sub-item added successfully");
     } catch (err) {
       console.error("Failed to add sub-item:", err);
