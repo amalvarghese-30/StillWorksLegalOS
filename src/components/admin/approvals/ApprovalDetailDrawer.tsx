@@ -195,6 +195,8 @@ export function ApprovalDetailDrawer({
     item.caseDetails ||
     (req as any)?.case;
   const clientData =
+    item.client ||
+    (item.clientName ? { name: item.clientName } : null) ||
     task?.client ||
     (task as any)?.clientId ||
     doc?.client ||

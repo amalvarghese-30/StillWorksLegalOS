@@ -78,6 +78,11 @@ export interface ApprovalItem {
   type?: string;
   kind: string;
   category?: "tasks" | "documents" | "access" | "cases" | "clients" | string;
+  entityType?: "Task" | "Case" | "Document" | "Access Request" | string;
+  client?: { _id?: string; name: string } | null;
+  clientName?: string;
+  caseNumber?: string;
+  caseTitle?: string;
   title: string;
   context: string;
   when: string;

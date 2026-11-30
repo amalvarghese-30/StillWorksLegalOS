@@ -16,6 +16,11 @@ import {
   getAccessibleClientIds,
 } from "../middleware/authorization.js";
 
+function sanitizeInputText(str: unknown, maxLen: number): string {
+  if (typeof str !== "string") return "";
+  return str.slice(0, maxLen);
+}
+
 const router = Router();
 
 // All routes require authentication
@@ -357,7 +362,12 @@ router.post("/", async (req: Request, res: Response) => {
     }
 
     if (phone && phone.trim()) {
-      const cleanPhone = phone.trim().replace(/\D/g, "");
+      let cleanPhone = phone.trim().replace(/\D/g, "");
+      if (cleanPhone.length === 12 && cleanPhone.startsWith("91")) {
+        cleanPhone = cleanPhone.slice(2);
+      } else if (cleanPhone.length === 11 && cleanPhone.startsWith("0")) {
+        cleanPhone = cleanPhone.slice(1);
+      }
       if (cleanPhone.length !== 10) {
         res.status(400).json({ field: "phone", message: "Phone number must be a valid 10-digit number" });
         return;
@@ -400,7 +410,12 @@ router.post("/", async (req: Request, res: Response) => {
           return;
         }
         if (sc.phone && String(sc.phone).trim()) {
-          const clean = String(sc.phone).trim().replace(/\D/g, "");
+          let clean = String(sc.phone).trim().replace(/\D/g, "");
+          if (clean.length === 12 && clean.startsWith("91")) {
+            clean = clean.slice(2);
+          } else if (clean.length === 11 && clean.startsWith("0")) {
+            clean = clean.slice(1);
+          }
           if (clean.length !== 10) {
             res.status(400).json({ field: `subClients[${i}].phone`, message: "Sub-client phone must be 10 digits" });
             return;
@@ -421,6 +436,18 @@ router.post("/", async (req: Request, res: Response) => {
       typeof propertyDetails === "object" &&
       Object.values(propertyDetails).some((v) => v !== undefined && v !== null && String(v).trim() !== "");
 
+    let cleanPropertyDetails: Record<string, string> | undefined = undefined;
+    if (hasPropertyData) {
+      cleanPropertyDetails = {
+        address: propertyDetails.address ? sanitizeInputText(String(propertyDetails.address), 1000) : "",
+        surveyNo: propertyDetails.surveyNo ? sanitizeInputText(String(propertyDetails.surveyNo), 200) : "",
+        chsName: propertyDetails.chsName ? sanitizeInputText(String(propertyDetails.chsName), 300) : "",
+        sector: propertyDetails.sector ? sanitizeInputText(String(propertyDetails.sector), 200) : "",
+        plot: propertyDetails.plot ? sanitizeInputText(String(propertyDetails.plot), 200) : "",
+        area: propertyDetails.area ? sanitizeInputText(String(propertyDetails.area), 200) : "",
+      };
+    }
+
     let parsedPromisedDate: Date | null = null;
     if (promisedCompletionDate !== undefined && promisedCompletionDate !== null && promisedCompletionDate !== "") {
       parsedPromisedDate = new Date(promisedCompletionDate);
@@ -430,6 +457,12 @@ router.post("/", async (req: Request, res: Response) => {
       }
     }
 
+    // Safely filter assignedTo array to valid ObjectIds
+    const safeAssignedTo = (Array.isArray(assignedTo) ? assignedTo : assignedTo ? [assignedTo] : [])
+      .map((id: any) => (id?._id || id)?.toString().trim())
+      .filter((id: string) => Boolean(id) && Types.ObjectId.isValid(id))
+      .map((id: string) => new Types.ObjectId(id));
+
     // Identity auto-verification: if Aadhar + PAN provided, mark Verified
     const kyc = aadhar && pan ? "Verified" : "Pending";
 
@@ -437,31 +470,35 @@ router.post("/", async (req: Request, res: Response) => {
       type,
       tag,
       name: name.trim(),
-      phone: phone ?? "",
-      email: email ?? "",
-      address: address ?? "",
-      aadhar: aadhar ?? "",
-      pan: pan ?? "",
+      phone: phone ? phone.trim() : "",
+      email: email ? email.trim() : "",
+      address: address ? address.trim() : "",
+      aadhar: aadhar ? aadhar.trim() : "",
+      pan: pan ? pan.trim().toUpperCase() : "",
       kyc,
       notes: notes ?? "",
-      assignedTo: Array.isArray(assignedTo) ? assignedTo : assignedTo ? [assignedTo] : [],
+      assignedTo: safeAssignedTo,
       promisedCompletionDate: parsedPromisedDate,
-      propertyDetails: hasPropertyData ? propertyDetails : undefined,
+      propertyDetails: cleanPropertyDetails,
       subClients: subClients ?? [],
       createdBy: req.userId,
       updatedBy: req.userId,
     });
 
-    await AuditLog.create({
-      userId: req.userId,
-      userName: req.user?.name ?? "Unknown",
-      action: "create",
-      resource: "client",
-      resourceId: client._id.toString(),
-      resourceName: client.name,
-      ip: req.ip,
-      userAgent: req.headers["user-agent"],
-    });
+    try {
+      await AuditLog.create({
+        userId: req.userId,
+        userName: req.user?.name ?? "Unknown",
+        action: "create",
+        resource: "client",
+        resourceId: client._id.toString(),
+        resourceName: client.name,
+        ip: req.ip,
+        userAgent: req.headers["user-agent"],
+      });
+    } catch (auditErr) {
+      console.error("[clients] Failed to create audit log on client creation:", auditErr);
+    }
 
     const populatedClient = await Client.findById(client._id).populate("assignedTo", "name email title initials");
 

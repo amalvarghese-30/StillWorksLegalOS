@@ -121,7 +121,7 @@ async function getAggregatedApprovals(query: Record<string, any>) {
       .populate("assignmentHistory.toUser", "name email role")
       .populate("assignmentHistory.fromUser", "name email role")
       .populate("assignmentHistory.assignedBy", "name email role")
-      .populate("caseId", "title number courtCaseId countCaseNumber")
+      .populate("caseId", "title number courtCaseId countCaseNumber parties")
       .populate("clientId", "name phone email")
       .lean(),
     ApprovalRequest.find(reqQuery)
@@ -132,7 +132,7 @@ async function getAggregatedApprovals(query: Record<string, any>) {
       .populate({
         path: "entityId",
         populate: [
-          { path: "caseId", select: "title number courtCaseId countCaseNumber" },
+          { path: "caseId", select: "title number courtCaseId countCaseNumber parties" },
           { path: "clientId", select: "name phone email" },
           { path: "assignedTo", select: "name email role avatarUrl" },
         ],
@@ -154,8 +154,21 @@ async function getAggregatedApprovals(query: Record<string, any>) {
       .lean(),
   ]);
 
-  // Fetch documents attached to retrieved tasks
-  const taskIds = tasks.map((t) => t._id);
+  // Fetch documents attached to retrieved tasks (both standalone and in ApprovalRequests)
+  const taskIdsSet = new Set<string>();
+  tasks.forEach((t) => {
+    if (t._id) taskIdsSet.add(t._id.toString());
+  });
+  requests.forEach((r: any) => {
+    if (r.entityType === "Task" || r.type?.startsWith("task_")) {
+      const eid = typeof r.entityId === "object" ? r.entityId?._id?.toString() : r.entityId?.toString();
+      if (eid && Types.ObjectId.isValid(eid)) {
+        taskIdsSet.add(eid);
+      }
+    }
+  });
+
+  const taskIds = Array.from(taskIdsSet);
   const taskDocs = taskIds.length > 0
     ? await DocumentModel.find({ taskId: { $in: taskIds } })
         .select("_id name originalName size sizeFormatted mimeType state createdAt uploadedBy version taskId")
@@ -184,7 +197,7 @@ async function getAggregatedApprovals(query: Record<string, any>) {
       const eid = typeof r.entityId === "object" ? r.entityId._id?.toString() : r.entityId.toString();
       if (eid) handledTaskIds.add(eid);
     }
-    allItems.push(formatRequestApprovalItem(r, computeAging));
+    allItems.push(formatRequestApprovalItem(r, computeAging, taskDocsMap));
   });
 
   // Format and include Tasks (excluding any already represented by an ApprovalRequest if redundant)
@@ -214,6 +227,7 @@ async function getAggregatedApprovals(query: Record<string, any>) {
       kind: "Document Upload",
       type: "Document Upload",
       category: "documents",
+      entityType: "Document",
       title: d.name,
       context: `Uploaded for review (${d.sizeFormatted || "document"})${taskContext}`,
       when,
@@ -221,6 +235,11 @@ async function getAggregatedApprovals(query: Record<string, any>) {
       priority: "medium",
       agingDays: aging.agingDays,
       agingLabel: aging.agingLabel,
+      client: d.clientId ? { _id: d.clientId._id?.toString(), name: d.clientId.name } : null,
+      clientName: d.clientId?.name || undefined,
+      caseNumber: docCase?.number || undefined,
+      caseTitle: docCase?.title || undefined,
+      documents: [d],
       submittedBy: d.uploadedBy ? {
         _id: d.uploadedBy._id?.toString(),
         name: d.uploadedBy.name,
@@ -261,6 +280,7 @@ async function getAggregatedApprovals(query: Record<string, any>) {
         kind: "Access Request",
         type: "Access Request",
         category: "access",
+        entityType: "Access Request",
         title: d.name,
         context: ar.reason || "Document access request",
         when,
@@ -299,6 +319,7 @@ async function getAggregatedApprovals(query: Record<string, any>) {
         kind: "Case Request",
         type: "Case Request",
         category: "access",
+        entityType: "Access Request",
         title: `${c.number} — ${c.title}`,
         context: ar.reason || "Case access request",
         when,

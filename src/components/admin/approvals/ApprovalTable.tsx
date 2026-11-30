@@ -14,6 +14,7 @@ import {
   ArrowRight,
   ShieldAlert,
   User,
+  Paperclip,
 } from "lucide-react";
 import type { ApprovalItem } from "@/services/admin";
 import { resolveAvatarUrl } from "@/lib/avatarUrl";
@@ -165,7 +166,7 @@ export function ApprovalTable({
                     sortKey="title"
                     currentSortKey={sortKey ?? null}
                     currentDirection={sortDirection ?? "asc"}
-                    onSort={onSort}
+                    onSort={onSort || (() => {})}
                   >
                     Request & Details
                   </SortHeaderButton>
@@ -175,7 +176,7 @@ export function ApprovalTable({
                     sortKey="kind"
                     currentSortKey={sortKey ?? null}
                     currentDirection={sortDirection ?? "asc"}
-                    onSort={onSort}
+                    onSort={onSort || (() => {})}
                   >
                     Type
                   </SortHeaderButton>
@@ -185,7 +186,7 @@ export function ApprovalTable({
                     sortKey="userName"
                     currentSortKey={sortKey ?? null}
                     currentDirection={sortDirection ?? "asc"}
-                    onSort={onSort}
+                    onSort={onSort || (() => {})}
                   >
                     Submitted By
                   </SortHeaderButton>
@@ -195,7 +196,7 @@ export function ApprovalTable({
                     sortKey="status"
                     currentSortKey={sortKey ?? null}
                     currentDirection={sortDirection ?? "asc"}
-                    onSort={onSort}
+                    onSort={onSort || (() => {})}
                   >
                     Status
                   </SortHeaderButton>
@@ -231,12 +232,24 @@ export function ApprovalTable({
                 const caseTitle = caseObj?.title || "";
 
                 const clientObj =
+                  a.client ||
                   a.taskDetails?.client ||
                   (a.taskDetails as any)?.clientId ||
                   (a.caseDetails as any)?.client ||
                   (a.documentDetails as any)?.client ||
                   (a.requestDetails as any)?.client;
-                const clientName = clientObj?.name || "";
+                const clientName = clientObj?.name || a.clientName || "";
+
+                const attachedDocs: any[] = (a.documents && a.documents.length > 0)
+                  ? a.documents
+                  : (a.taskDetails?.documents || []);
+
+                const rawEntityType = a.entityType || (
+                  a.category === "cases" || a.kind?.toLowerCase().includes("case") ? "Case" :
+                  a.category === "documents" || a.kind?.toLowerCase().includes("document") || a.kind?.toLowerCase().includes("attachment") ? "Document" :
+                  a.category === "access" || a.kind?.toLowerCase().includes("access") ? "Access Request" :
+                  "Task"
+                );
 
                 const reasonText = a.requestDetails?.reason || a.rejectionReason || "";
                 const isDelete = a.kind?.toLowerCase().includes("delete") || a.type?.toLowerCase().includes("delete");
@@ -288,6 +301,24 @@ export function ApprovalTable({
                         <div className="min-w-0 flex-1 space-y-1">
                           {/* Title & Badges */}
                           <div className="flex items-center gap-2 flex-wrap">
+                            <span
+                              className={cn(
+                                "text-[10px] font-bold tracking-wide uppercase px-2 py-0.5 rounded-md border shrink-0 inline-flex items-center gap-1",
+                                rawEntityType === "Case"
+                                  ? "bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/25"
+                                  : rawEntityType === "Document"
+                                  ? "bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/25"
+                                  : rawEntityType === "Access Request"
+                                  ? "bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 border-cyan-500/25"
+                                  : "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/25"
+                              )}
+                            >
+                              {rawEntityType === "Case" && <Briefcase size={10} />}
+                              {rawEntityType === "Document" && <FileText size={10} />}
+                              {rawEntityType === "Access Request" && <KeyRound size={10} />}
+                              {rawEntityType === "Task" && <CheckSquare size={10} />}
+                              {rawEntityType}
+                            </span>
                             <p
                               className="font-semibold text-foreground text-sm leading-snug group-hover:text-primary transition-colors cursor-pointer"
                               title={a.title}
@@ -314,20 +345,20 @@ export function ApprovalTable({
                             )}
                           </div>
 
-                          {/* Downward Row Metadata: Case, Client & Dates */}
+                          {/* Downward Row Metadata: Client, Case & Dates */}
                           <div className="flex items-center gap-2 flex-wrap text-xs text-muted-foreground pt-0.5">
+                            <span className="inline-flex items-center gap-1 font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/25">
+                              <User size={12} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+                              <span className="truncate max-w-[200px]">
+                                Client: <strong className="font-bold">{clientName || "General / Firm Client"}</strong>
+                              </span>
+                            </span>
                             {(caseNumber || caseTitle) && (
                               <span className="inline-flex items-center gap-1 font-medium text-foreground bg-muted/60 px-2 py-0.5 rounded border border-border/60">
                                 <Briefcase size={12} className="text-primary shrink-0" />
                                 <span className="truncate max-w-[260px]">
                                   {caseNumber ? `[${caseNumber}] ` : ""}{caseTitle || "Linked Case"}
                                 </span>
-                              </span>
-                            )}
-                            {clientName && (
-                              <span className="inline-flex items-center gap-1 font-medium text-foreground bg-muted/60 px-2 py-0.5 rounded border border-border/60">
-                                <User size={12} className="text-muted-foreground shrink-0" />
-                                <span className="truncate max-w-[160px]">{clientName}</span>
                               </span>
                             )}
                             <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
@@ -341,6 +372,32 @@ export function ApprovalTable({
                               </span>
                             )}
                           </div>
+
+                          {/* Attached Documents Row (for tasks) */}
+                          {attachedDocs.length > 0 && (
+                            <div className="flex items-center gap-1.5 flex-wrap pt-0.5 text-xs">
+                              <span className="inline-flex items-center gap-1.5 font-medium text-purple-800 dark:text-purple-300 bg-purple-500/10 px-2.5 py-0.5 rounded-md border border-purple-500/25">
+                                <Paperclip size={12} className="shrink-0 text-purple-600 dark:text-purple-400" />
+                                <span>Attached Docs ({attachedDocs.length}):</span>
+                                <span className="font-semibold">
+                                  {attachedDocs.map(d => d.originalName || d.name).join(", ")}
+                                </span>
+                              </span>
+                            </div>
+                          )}
+
+                          {/* Document Upload file info (if direct document) */}
+                          {a.documentDetails && attachedDocs.length === 0 && (
+                            <div className="flex items-center gap-1.5 flex-wrap pt-0.5 text-xs">
+                              <span className="inline-flex items-center gap-1.5 font-medium text-purple-800 dark:text-purple-300 bg-purple-500/10 px-2.5 py-0.5 rounded-md border border-purple-500/25">
+                                <FileText size={12} className="shrink-0 text-purple-600 dark:text-purple-400" />
+                                <span>Document: <strong className="font-semibold">{a.documentDetails.name}</strong></span>
+                                {a.documentDetails.sizeFormatted && (
+                                  <span className="text-muted-foreground">({a.documentDetails.sizeFormatted})</span>
+                                )}
+                              </span>
+                            </div>
+                          )}
 
                           {/* Downward Row Reason Box (if provided) */}
                           {reasonText && (

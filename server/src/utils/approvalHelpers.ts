@@ -212,7 +212,10 @@ export function formatTaskApprovalItem(
   const aging = computeAging(when, isPending);
 
   const caseSummary = t.caseId?.number ? ` · Case ${t.caseId.number}${t.caseId.title ? ` (${t.caseId.title})` : ""}` : "";
-  const clientSummary = t.clientId?.name ? ` · Client: ${t.clientId.name}` : "";
+  const resolvedClient = (t.clientId && typeof t.clientId === "object" && t.clientId.name)
+    ? t.clientId.name
+    : resolveTaskClientName(t);
+  const clientSummary = resolvedClient ? ` · Client: ${resolvedClient}` : "";
 
   return {
     _id: `task_${t._id.toString()}`,
@@ -221,6 +224,10 @@ export function formatTaskApprovalItem(
     kind: "Task Completion",
     type: "Task Completion",
     category: "tasks",
+    entityType: "Task",
+    clientName: resolvedClient || undefined,
+    caseNumber: t.caseId?.number || undefined,
+    caseTitle: t.caseId?.title || undefined,
     title: t.title,
     context: `Submitted by ${subUser.name}${checklistSummary}${docCountSummary}${caseSummary}${clientSummary}`,
     when,
@@ -272,12 +279,12 @@ export function formatTaskApprovalItem(
         courtCaseId: t.caseId.courtCaseId,
         countCaseNumber: t.caseId.countCaseNumber,
       } : null,
-      client: t.clientId ? {
+      client: (t.clientId && typeof t.clientId === "object" && t.clientId.name) ? {
         _id: t.clientId._id,
         name: t.clientId.name,
         phone: t.clientId.phone,
         email: t.clientId.email,
-      } : null,
+      } : (resolvedClient ? { name: resolvedClient } : null),
       checklist: t.checklist || [],
       remarks: t.remarks || [],
       assignmentHistory: (t.assignmentHistory || []).map((h: any) => ({
@@ -293,7 +300,11 @@ export function formatTaskApprovalItem(
   };
 }
 
-export function formatRequestApprovalItem(r: any, computeAging: (d: any, p: boolean) => any) {
+export function formatRequestApprovalItem(
+  r: any,
+  computeAging: (d: any, p: boolean) => any,
+  taskDocsMap: Record<string, any[]> = {}
+) {
   let kind = "General Approval";
   let category = "tasks";
   if (r.type === "task_reassign") { kind = "Task Reassignment"; category = "tasks"; }
@@ -338,7 +349,29 @@ export function formatRequestApprovalItem(r: any, computeAging: (d: any, p: bool
   const entityTitle = entity?.title || entity?.name || r.metadata?.taskTitle || r.metadata?.caseTitle || "";
   const caseNumber = entity?.number || r.metadata?.caseNumber || entity?.caseId?.number || "";
   const caseTitle = (entity?.caseId?.title) || (r.entityType === "Case" ? entity?.title : "") || r.metadata?.caseTitle || "";
-  const clientName = (entity?.clientId?.name) || (entity?.client?.name) || r.metadata?.clientName || "";
+
+  let clientName = "";
+  if (r.entityType === "Task" || r.type?.startsWith("task_")) {
+    clientName = resolveTaskClientName(entity) || r.metadata?.clientName || "";
+  } else if (r.entityType === "Case" || r.type?.startsWith("case_")) {
+    clientName = (entity?.clientId?.name) ||
+      (entity?.parties?.find((p: any) => p.isClient || p.role?.toLowerCase() === "client")?.name) ||
+      r.metadata?.clientName || "";
+  } else {
+    clientName = (entity?.clientId?.name) || (entity?.client?.name) || r.metadata?.clientName || "";
+  }
+
+  const rawTaskId = (r.entityType === "Task" || r.type?.startsWith("task_"))
+    ? (entity?._id?.toString() || (typeof r.entityId === "string" ? r.entityId : null))
+    : null;
+  const attachedDocs = rawTaskId && taskDocsMap[rawTaskId] ? taskDocsMap[rawTaskId] : [];
+
+  const entityType = r.entityType || (
+    r.type?.startsWith("task_") ? "Task" :
+    r.type?.startsWith("case_") ? "Case" :
+    (r.type?.startsWith("attachment_") || r.type?.startsWith("document_")) ? "Document" :
+    r.type?.includes("access") ? "Access Request" : "Task"
+  );
 
   let title = `${kind}${targetName}`;
   if (r.type === "task_delete") {
@@ -383,6 +416,7 @@ export function formatRequestApprovalItem(r: any, computeAging: (d: any, p: bool
     kind,
     type: kind,
     category,
+    entityType,
     title,
     context,
     when,
@@ -395,6 +429,11 @@ export function formatRequestApprovalItem(r: any, computeAging: (d: any, p: bool
     submittedBy: subUser,
     assignedTo: targetUser || subUser,
     assignedBy: subUser,
+    client: clientName ? { name: clientName } : null,
+    clientName: clientName || undefined,
+    caseNumber: caseNumber || undefined,
+    caseTitle: caseTitle || undefined,
+    documents: attachedDocs,
     rejectionReason: r.status === "rejected" ? r.decisionRemark : undefined,
     decisionRemark: r.decisionRemark,
     reviewedAt: r.reviewedAt,
@@ -443,6 +482,7 @@ export function formatRequestApprovalItem(r: any, computeAging: (d: any, p: bool
         checklist: entity.checklist || [],
         remarks: entity.remarks || [],
         assignmentHistory: entity.assignmentHistory || [],
+        documents: attachedDocs,
         case: entity.caseId ? {
           _id: entity.caseId._id?.toString() || entity.caseId.toString(),
           title: entity.caseId.title,
@@ -454,7 +494,7 @@ export function formatRequestApprovalItem(r: any, computeAging: (d: any, p: bool
           name: entity.clientId.name,
           phone: entity.clientId.phone,
           email: entity.clientId.email,
-        } : null,
+        } : (clientName ? { name: clientName } : null),
         assignedTo: entity.assignedTo,
         submittedForApprovalAt: entity.submittedForApprovalAt || r.createdAt,
       };
@@ -534,7 +574,7 @@ export async function fetchApprovalDetail(rawId: string) {
       .populate("assignmentHistory.toUser", "name email role")
       .populate("assignmentHistory.fromUser", "name email role")
       .populate("assignmentHistory.assignedBy", "name email role")
-      .populate("caseId", "title number courtCaseId countCaseNumber")
+      .populate("caseId", "title number courtCaseId countCaseNumber parties")
       .populate("clientId", "name phone email")
       .lean();
 
@@ -559,7 +599,7 @@ export async function fetchApprovalDetail(rawId: string) {
       .populate({
         path: "entityId",
         populate: [
-          { path: "caseId", select: "title number courtCaseId countCaseNumber" },
+          { path: "caseId", select: "title number courtCaseId countCaseNumber parties" },
           { path: "clientId", select: "name phone email" },
           { path: "assignedTo", select: "name email role avatarUrl" },
         ],
@@ -567,7 +607,20 @@ export async function fetchApprovalDetail(rawId: string) {
       .lean();
 
     if (r) {
-      return formatRequestApprovalItem(r, computeAging);
+      const taskDocsMap: Record<string, any[]> = {};
+      const rawEntity: any = r.entityId;
+      const rawTaskId = (r.entityType === "Task" || r.type?.startsWith("task_"))
+        ? (rawEntity && typeof rawEntity === "object" ? rawEntity._id?.toString() : (rawEntity ? String(rawEntity) : null))
+        : null;
+      if (rawTaskId && Types.ObjectId.isValid(rawTaskId)) {
+        const docs = await DocumentModel.find({ taskId: rawTaskId })
+          .select("_id name originalName size sizeFormatted mimeType state createdAt uploadedBy version taskId")
+          .populate("uploadedBy", "name email role")
+          .sort({ createdAt: -1 })
+          .lean();
+        taskDocsMap[rawTaskId] = docs;
+      }
+      return formatRequestApprovalItem(r, computeAging, taskDocsMap);
     }
   }
 

@@ -1091,6 +1091,7 @@ export function AddClientDialog({ open, onClose }: AddClientDialogProps) {
       },
       onError: (err: any) => {
         const msg =
+          err?.response?.data?.message ||
           err?.message ||
           err?.body?.message ||
           "Failed to save client. Please check entered details.";
@@ -2549,7 +2550,9 @@ export function AddClientDialog({ open, onClose }: AddClientDialogProps) {
           </DialogFooter>
 
           {isError && (
-            <p className="text-caption text-destructive">Failed to create client. Please try again.</p>
+            <p className="text-caption text-destructive font-medium">
+              {generalError || (createClient.error as any)?.response?.data?.message || createClient.error?.message || "Failed to create client. Please try again."}
+            </p>
           )}
         </form>
       </DialogContent>
