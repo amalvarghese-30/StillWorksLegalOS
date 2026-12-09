@@ -7051,6 +7051,8 @@ const { NotificationService } = await import("../services/notifications.js");
     });
 
     // 2. Member A creates a firm calendar event (firm meeting)
+    const eventStart = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
+    const eventEnd = new Date(eventStart.getTime() + 60 * 60 * 1000);
     const createEventRes = await request(app)
       .post("/api/calendar/events")
       .set("Authorization", `Bearer ${tokenA}`)
@@ -7058,8 +7060,8 @@ const { NotificationService } = await import("../services/notifications.js");
         title: "Firm-wide Strategy Review",
         description: "Review of quarterly deliverables",
         type: "firm_event",
-        start: new Date("2026-11-15T10:00:00Z").toISOString(),
-        end: new Date("2026-11-15T11:00:00Z").toISOString(),
+        start: eventStart.toISOString(),
+        end: eventEnd.toISOString(),
         assignedTo: [memberB._id.toString()], // Member A assigns to Member B!
       });
     assert(createEventRes.status === 201, "S45-01a: Member A creates firm calendar event (201)");
@@ -7108,7 +7110,7 @@ const { NotificationService } = await import("../services/notifications.js");
     assert((updateAudit as any)?.metadata?.newValues?.title === "Firm-wide Strategy Review (Updated)", "S45-05d: AuditLog newValues captured");
 
     // 5. Member A creates a Hearing event linked to a case they are NOT assigned to
-    const hearingStart = new Date("2026-11-20T10:30:00Z");
+    const hearingStart = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000);
     const hearingEventRes = await request(app)
       .post("/api/calendar/events")
       .set("Authorization", `Bearer ${tokenA}`)
