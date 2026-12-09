@@ -180,7 +180,7 @@ function ShellLayout() {
   const isChatActiveOnMobile = isChatRoute && Boolean(searchParams?.groupId);
 
   return (
-    <div className="app-canvas min-h-screen overflow-x-hidden">
+    <div className="app-canvas min-h-screen overflow-x-clip">
       <SkipLink />
       <CallReminderAlerts />
       <PendingTaskReminderAlerts />

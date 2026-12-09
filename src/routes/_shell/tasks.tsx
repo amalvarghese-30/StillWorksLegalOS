@@ -790,8 +790,8 @@ function TasksPage() {
               : `Your assigned deliverables · ${tasks.length} visible · ${stats.overdue} overdue · ${stats.calls} call reminders.`
         }
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-pill border border-border bg-card p-1 shadow-soft">
+          <div className="flex w-full sm:w-auto min-w-0 flex-wrap items-center gap-2">
+            <div className="inline-flex max-w-full overflow-x-auto no-scrollbar touch-scroll rounded-pill border border-border bg-card p-1 shadow-soft">
               {VIEWS.map((v) => (
                 <button
                   key={v.id}

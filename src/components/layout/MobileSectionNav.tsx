@@ -47,15 +47,15 @@ export function MobileSectionNav<T extends string = string>({
   }, [active]);
 
   return (
-    <nav aria-label={ariaLabel} className={cn("lg:sticky lg:top-28 lg:self-start", className)}>
+    <nav aria-label={ariaLabel} className={cn("w-full min-w-0 max-w-full lg:sticky lg:top-28 lg:self-start", className)}>
       <ul
         ref={containerRef}
-        className="flex gap-1.5 overflow-x-auto no-scrollbar touch-scroll rounded-xl border border-border/80 bg-card p-1.5 sm:p-2 shadow-soft lg:flex-col lg:overflow-visible"
+        className="flex w-full max-w-full gap-1.5 overflow-x-auto no-scrollbar touch-scroll snap-x snap-mandatory scroll-px-2 rounded-xl border border-border/80 bg-card p-1.5 sm:p-2 shadow-soft lg:flex-col lg:overflow-visible"
       >
         {sections.map((s) => {
           const isActive = active === s.id;
           return (
-            <li key={s.id} className="shrink-0 lg:shrink">
+            <li key={s.id} className="shrink-0 snap-start lg:shrink">
               <button
                 ref={isActive ? activeBtnRef : undefined}
                 type="button"

@@ -64,7 +64,7 @@ function AdminLayout() {
     user.permissions[requiredPerm] === false;
 
   return (
-    <div className="app-canvas min-h-screen overflow-x-hidden">
+    <div className="app-canvas min-h-screen overflow-x-clip">
       <SkipLink />
       <CallReminderAlerts />
       <PendingTaskReminderAlerts />

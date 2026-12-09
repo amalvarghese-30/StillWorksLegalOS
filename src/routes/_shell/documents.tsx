@@ -473,9 +473,9 @@ function DocumentsPage() {
         />
       </label>
 
-      <div className="grid gap-6 lg:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[220px_minmax(0,1fr)_300px]">
+      <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[220px_minmax(0,1fr)_300px] w-full min-w-0">
         {/* Left: Shelves nav */}
-        <div className="lg:sticky lg:top-28 lg:self-start">
+        <div className="w-full min-w-0 lg:sticky lg:top-28 lg:self-start">
           <MobileSectionNav
             sections={SHELVES}
             active={activeShelf}
