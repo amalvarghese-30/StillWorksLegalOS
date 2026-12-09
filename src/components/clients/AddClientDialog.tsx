@@ -306,9 +306,22 @@ export function AddClientDialog({ open, onClose }: AddClientDialogProps) {
     }));
   };
 
+  const formatWithClientName = (label: string, clientName: string) => {
+    const cleanLabel = label.trim();
+    const cleanClient = clientName.trim();
+    if (!cleanClient) return cleanLabel;
+    if (!cleanLabel) return `${cleanClient} - `;
+    if (cleanLabel.toLowerCase().includes(cleanClient.toLowerCase())) return cleanLabel;
+    return `${cleanClient} - ${cleanLabel}`;
+  };
+
   const handleAddSelectedSubCategoriesAsTasks = () => {
     if (checkedSubCategoriesForTasks.length === 0) return;
     const newTasks: OnboardingTaskEntry[] = [];
+    const clientName = form.name.trim();
+    const existingSubCats = new Set(
+      initialTasks.map((t) => (t.subCategory || t.title).toLowerCase())
+    );
     const existingTitles = new Set(initialTasks.map((t) => t.title.toLowerCase()));
 
     const defaultTaskAssignees = (caseForm.assignedTo && caseForm.assignedTo.length > 0)
@@ -318,9 +331,10 @@ export function AddClientDialog({ open, onClose }: AddClientDialogProps) {
       : [];
 
     for (const scName of checkedSubCategoriesForTasks) {
-      if (!existingTitles.has(scName.toLowerCase())) {
+      const formattedTitle = formatWithClientName(scName, clientName);
+      if (!existingSubCats.has(scName.toLowerCase()) && !existingTitles.has(formattedTitle.toLowerCase())) {
         newTasks.push({
-          title: scName,
+          title: formattedTitle,
           category: scName,
           mainCategory: caseForm.mainCategory,
           subCategory: scName,
@@ -331,7 +345,8 @@ export function AddClientDialog({ open, onClose }: AddClientDialogProps) {
           description: "",
           checklist: [],
         });
-        existingTitles.add(scName.toLowerCase());
+        existingSubCats.add(scName.toLowerCase());
+        existingTitles.add(formattedTitle.toLowerCase());
       }
     }
 
@@ -354,6 +369,7 @@ export function AddClientDialog({ open, onClose }: AddClientDialogProps) {
 
   const addTask = () => {
     const newIdx = initialTasks.length;
+    const clientName = form.name.trim();
     const defaultAssignees = (caseForm.assignedTo && caseForm.assignedTo.length > 0)
       ? caseForm.assignedTo
       : (form.assignedTo && form.assignedTo.length > 0)
@@ -362,7 +378,7 @@ export function AddClientDialog({ open, onClose }: AddClientDialogProps) {
     setInitialTasks((prev) => [
       ...prev,
       {
-        title: "",
+        title: clientName ? `${clientName} - ` : "",
         category: caseForm.category || "Other Work",
         mainCategory: caseForm.mainCategory,
         subCategory: "",
@@ -392,8 +408,9 @@ export function AddClientDialog({ open, onClose }: AddClientDialogProps) {
   };
 
   const addChecklistItemToTask = (taskIndex: number) => {
-    const text = (subtaskInput[taskIndex] || "").trim();
-    if (!text) return;
+    const rawText = (subtaskInput[taskIndex] || "").trim();
+    if (!rawText) return;
+    const text = formatWithClientName(rawText, form.name);
     setInitialTasks((prev) =>
       prev.map((t, i) => {
         if (i !== taskIndex) return t;
@@ -410,15 +427,16 @@ export function AddClientDialog({ open, onClose }: AddClientDialogProps) {
   };
 
   const addSubCategoryToTaskChecklist = (taskIndex: number, scName: string) => {
+    const text = formatWithClientName(scName, form.name);
     setInitialTasks((prev) =>
       prev.map((t, i) => {
         if (i !== taskIndex) return t;
-        if (t.checklist.some((item) => item.text.toLowerCase() === scName.toLowerCase())) {
+        if (t.checklist.some((item) => item.text.toLowerCase() === text.toLowerCase() || item.text.toLowerCase() === scName.toLowerCase())) {
           return t;
         }
         const newItem: ChecklistItem = {
           id: `task_${taskIndex}_cl_${Date.now()}_${t.checklist.length}`,
-          text: scName,
+          text,
           done: false,
           subItems: [],
         };
@@ -434,10 +452,11 @@ export function AddClientDialog({ open, onClose }: AddClientDialogProps) {
         if (i !== taskIndex) return t;
         const existingTexts = new Set(t.checklist.map((item) => item.text.toLowerCase()));
         const toAdd: ChecklistItem[] = availableSubCategories
-          .filter((sc) => !existingTexts.has(sc.name.toLowerCase()))
-          .map((sc, idx) => ({
+          .map((sc) => formatWithClientName(sc.name, form.name))
+          .filter((formatted) => !existingTexts.has(formatted.toLowerCase()))
+          .map((formatted, idx) => ({
             id: `task_${taskIndex}_cl_${Date.now()}_${t.checklist.length + idx}`,
-            text: sc.name,
+            text: formatted,
             done: false,
             subItems: [],
           }));
@@ -559,6 +578,7 @@ export function AddClientDialog({ open, onClose }: AddClientDialogProps) {
   const update = <K extends keyof FormState>(key: K, value: FormState[K]) => {
     setForm((prev) => ({ ...prev, [key]: value }));
     if (key === "name" && typeof value === "string") {
+      const prevName = form.name.trim();
       const nextName = value.trim();
       setCaseForm((prev) => {
         if (isCaseTitleManuallyEdited && prev.title.trim()) return prev;
@@ -569,6 +589,18 @@ export function AddClientDialog({ open, onClose }: AddClientDialogProps) {
           title: nextName ? `${nextName} - ${catLabel}` : catLabel,
         };
       });
+      setInitialTasks((prevTasks) =>
+        prevTasks.map((t) => {
+          const baseTitle = t.subCategory || (prevName && t.title.startsWith(`${prevName} - `) ? t.title.slice(prevName.length + 3) : t.title);
+          const shouldSyncTitle =
+            (t.subCategory && (t.title === t.subCategory || (prevName && t.title === `${prevName} - ${t.subCategory}`))) ||
+            (prevName && t.title.startsWith(`${prevName} - `));
+          return {
+            ...t,
+            title: shouldSyncTitle ? formatWithClientName(baseTitle, nextName) : t.title,
+          };
+        })
+      );
     }
     const errorKey = key as keyof FormErrors;
     if (fieldErrors[errorKey]) {
@@ -2103,7 +2135,10 @@ export function AddClientDialog({ open, onClose }: AddClientDialogProps) {
                             .map((sc) => {
                               const isChecked = checkedSubCategoriesForTasks.includes(sc.name);
                               const isAlreadyCreated = initialTasks.some(
-                                (t) => t.title.toLowerCase() === sc.name.toLowerCase()
+                                (t) =>
+                                  (t.subCategory || "").toLowerCase() === sc.name.toLowerCase() ||
+                                  t.title.toLowerCase() === sc.name.toLowerCase() ||
+                                  (form.name.trim() && t.title.toLowerCase() === `${form.name.trim()} - ${sc.name}`.toLowerCase())
                               );
                               return (
                                 <label
@@ -2151,7 +2186,10 @@ export function AddClientDialog({ open, onClose }: AddClientDialogProps) {
                             const isExpanded = expandedSubCategoryGroups[sc.name] ?? true;
                             const isChecked = checkedSubCategoriesForTasks.includes(sc.name);
                             const isAlreadyCreated = initialTasks.some(
-                              (t) => t.title.toLowerCase() === sc.name.toLowerCase()
+                              (t) =>
+                                (t.subCategory || "").toLowerCase() === sc.name.toLowerCase() ||
+                                t.title.toLowerCase() === sc.name.toLowerCase() ||
+                                (form.name.trim() && t.title.toLowerCase() === `${form.name.trim()} - ${sc.name}`.toLowerCase())
                             );
                             return (
                               <div
@@ -2203,7 +2241,10 @@ export function AddClientDialog({ open, onClose }: AddClientDialogProps) {
                                     {sc.children!.map((nsc) => {
                                       const isChildChecked = checkedSubCategoriesForTasks.includes(nsc.name);
                                       const isChildCreated = initialTasks.some(
-                                        (t) => t.title.toLowerCase() === nsc.name.toLowerCase()
+                                        (t) =>
+                                          (t.subCategory || "").toLowerCase() === nsc.name.toLowerCase() ||
+                                          t.title.toLowerCase() === nsc.name.toLowerCase() ||
+                                          (form.name.trim() && t.title.toLowerCase() === `${form.name.trim()} - ${nsc.name}`.toLowerCase())
                                       );
                                       return (
                                         <label

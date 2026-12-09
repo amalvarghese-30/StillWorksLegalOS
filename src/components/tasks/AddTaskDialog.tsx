@@ -102,6 +102,7 @@ interface AddTaskDialogProps {
   onClose: () => void;
   initialCaseId?: string;
   initialClientId?: string;
+  initialClientName?: string;
 }
 
 let checklistCounter = 0;
@@ -121,7 +122,7 @@ function extractAssigneeIds(assignedTo?: (string | { _id?: string })[]): string[
   return ids;
 }
 
-export function AddTaskDialog({ open, onClose, initialCaseId, initialClientId }: AddTaskDialogProps) {
+export function AddTaskDialog({ open, onClose, initialCaseId, initialClientId, initialClientName }: AddTaskDialogProps) {
   const { user } = useAuth();
   const { data: options } = useTaskOptions();
   const { data: categories = [] } = useCategories();
@@ -149,6 +150,7 @@ export function AddTaskDialog({ open, onClose, initialCaseId, initialClientId }:
   const [showCreateCaseDialog, setShowCreateCaseDialog] = useState(false);
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
   const [inheritedClientId, setInheritedClientId] = useState<string | null>(null);
+  const [isTitleManuallyEdited, setIsTitleManuallyEdited] = useState(false);
   const templateInsertions = useRef<Record<string, string[]>>({});
 
   const isAdmin = user?.role === "admin" || Boolean(user?.permissions?.approvals);
@@ -189,6 +191,26 @@ export function AddTaskDialog({ open, onClose, initialCaseId, initialClientId }:
 
   const { data: specificClientData } = useClient(effectiveClientId || undefined);
 
+  const matchedClientRecord = useMemo(() => {
+    if (!form.clientId) return null;
+    return (
+      clients.find((c) => c._id === form.clientId) ||
+      (specificClientData?.client?._id === form.clientId ? specificClientData.client : null) ||
+      (form.clientId === initialClientId && initialClientName ? { _id: initialClientId, name: initialClientName, phone: "" } : null)
+    );
+  }, [form.clientId, clients, specificClientData?.client, initialClientId, initialClientName]);
+
+  const effectiveClientName = matchedClientRecord?.name || "";
+
+  const formatWithClientName = (label: string, clientName: string) => {
+    const cleanLabel = label.trim();
+    const cleanClient = clientName.trim();
+    if (!cleanClient) return cleanLabel;
+    if (!cleanLabel) return `${cleanClient} - `;
+    if (cleanLabel.toLowerCase().includes(cleanClient.toLowerCase())) return cleanLabel;
+    return `${cleanClient} - ${cleanLabel}`;
+  };
+
   useEffect(() => {
     if (casePrimaryClientId && !form.clientId) {
       setForm((prev) => ({ ...prev, clientId: casePrimaryClientId }));
@@ -201,6 +223,7 @@ export function AddTaskDialog({ open, onClose, initialCaseId, initialClientId }:
       if (initialClientId) setForm((prev) => ({ ...prev, clientId: initialClientId }));
     } else {
       setInheritedClientId(null);
+      setIsTitleManuallyEdited(false);
     }
   }, [open, initialCaseId, initialClientId]);
 
@@ -346,20 +369,21 @@ export function AddTaskDialog({ open, onClose, initialCaseId, initialClientId }:
   const addSubCategoryToChecklist = (subCatName: string) => {
     const trimmed = subCatName.trim();
     if (!trimmed) return;
+    const formatted = formatWithClientName(trimmed, effectiveClientName);
     // Prevent duplicate exact step if already in checklist
-    if (checklist.some((c) => c.text.toLowerCase() === trimmed.toLowerCase())) {
-      toast.info(`"${trimmed}" is already in the checklist`);
+    if (checklist.some((c) => c.text.toLowerCase() === formatted.toLowerCase() || c.text.toLowerCase() === trimmed.toLowerCase())) {
+      toast.info(`"${formatted}" is already in the checklist`);
       return;
     }
-    setChecklist((prev) => [...prev, { id: nextId(), text: trimmed, subItems: [] }]);
-    toast.success(`Added "${trimmed}" to checklist`);
+    setChecklist((prev) => [...prev, { id: nextId(), text: formatted, subItems: [] }]);
+    toast.success(`Added "${formatted}" to checklist`);
   };
 
   const addAllSubCategoriesToChecklist = () => {
     if (!subCategories || subCategories.length === 0) return;
     const existingTexts = new Set(checklist.map((c) => c.text.toLowerCase()));
     const toAdd = subCategories
-      .map((sc) => sc.name.trim())
+      .map((sc) => formatWithClientName(sc.name.trim(), effectiveClientName))
       .filter((name) => name && !existingTexts.has(name.toLowerCase()));
     if (toAdd.length === 0) {
       toast.info("All subcategories are already in the checklist");
@@ -411,7 +435,7 @@ export function AddTaskDialog({ open, onClose, initialCaseId, initialClientId }:
   const reset = () => {
     setForm({
       ...EMPTY_FORM,
-      assignedTo: user?._id ?? "",
+      assignedTo: user?._id ? [user._id] : [],
       caseId: initialCaseId ?? "",
       clientId: initialClientId ?? "",
     });
@@ -424,6 +448,7 @@ export function AddTaskDialog({ open, onClose, initialCaseId, initialClientId }:
     setAppliedTemplates([]);
     setManualCase(false);
     setShowDiscardConfirm(false);
+    setIsTitleManuallyEdited(false);
     templateInsertions.current = {};
   };
 
@@ -583,18 +608,28 @@ export function AddTaskDialog({ open, onClose, initialCaseId, initialClientId }:
           className="max-h-[90vh] overflow-y-auto sm:max-w-3xl rounded-xl border border-border bg-card shadow-lift"
         >
           <div className="bg-gradient-to-r from-primary/10 via-primary/5 to-transparent px-6 py-4 border-b border-border">
-            <div className="flex items-center gap-3">
-              <span className="grid size-10 place-items-center rounded-lg bg-primary text-primary-foreground shadow-sm">
-                <CheckSquare size={18} strokeWidth={2} />
-              </span>
-              <div>
-                <DialogTitle className="text-base font-semibold text-foreground leading-tight">
-                  Create new task
-                </DialogTitle>
-                <DialogDescription className="text-xs text-muted-foreground mt-0.5">
-                  Define deliverables, assign staff, milestones, and deadlines.
-                </DialogDescription>
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <div className="flex items-center gap-3">
+                <span className="grid size-10 place-items-center rounded-lg bg-primary text-primary-foreground shadow-sm">
+                  <CheckSquare size={18} strokeWidth={2} />
+                </span>
+                <div>
+                  <DialogTitle className="text-base font-semibold text-foreground leading-tight">
+                    Create new task
+                  </DialogTitle>
+                  <DialogDescription className="text-xs text-muted-foreground mt-0.5">
+                    {effectiveClientName
+                      ? `Creating task for client: ${effectiveClientName}`
+                      : "Define deliverables, assign staff, milestones, and deadlines."}
+                  </DialogDescription>
+                </div>
               </div>
+              {effectiveClientName && (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                  <Check size={12} />
+                  Client: {effectiveClientName}
+                </span>
+              )}
             </div>
           </div>
 
@@ -608,15 +643,29 @@ export function AddTaskDialog({ open, onClose, initialCaseId, initialClientId }:
 
             {/* ── Title ── */}
             <div className="space-y-1.5">
-              <Label htmlFor="task-title" className="text-helper">
-                Task title <span className="text-destructive">*</span>
-              </Label>
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor="task-title" className="text-helper">
+                  Task title <span className="text-destructive">*</span>
+                </Label>
+                {effectiveClientName && (
+                  <span className="text-[11px] text-muted-foreground">
+                    Auto-includes client name when selecting a category
+                  </span>
+                )}
+              </div>
               <Input
                 id="task-title"
                 value={form.title}
                 maxLength={200}
-                onChange={(e) => update("title", e.target.value)}
-                placeholder="e.g. Draft Written Statement for High Court matter"
+                onChange={(e) => {
+                  setIsTitleManuallyEdited(Boolean(e.target.value.trim()));
+                  update("title", e.target.value);
+                }}
+                placeholder={
+                  effectiveClientName
+                    ? `e.g. ${effectiveClientName} - CIDCO Transfer`
+                    : "e.g. Draft Written Statement for High Court matter"
+                }
                 required
                 className={`h-11 rounded-md ${fieldErrors.title ? "border-destructive focus-visible:ring-destructive" : ""}`}
               />
@@ -707,6 +756,9 @@ export function AddTaskDialog({ open, onClose, initialCaseId, initialClientId }:
                             update("subCategory", "");
                             update("selectedSubCategories", []);
                             if (val !== "__other__") update("customCategory", "");
+                            if (!isTitleManuallyEdited && val && val !== "__other__") {
+                              update("title", formatWithClientName(val, effectiveClientName));
+                            }
                           }}
                           className={`rounded-lg border px-3 py-1.5 text-xs font-semibold uppercase tracking-wider transition-all ${
                             isSelected
@@ -746,6 +798,9 @@ export function AddTaskDialog({ open, onClose, initialCaseId, initialClientId }:
                       update("subCategory", "");
                       update("selectedSubCategories", []);
                       if (val !== "__other__") update("customCategory", "");
+                      if (!isTitleManuallyEdited && val && val !== "__other__") {
+                        update("title", formatWithClientName(val, effectiveClientName));
+                      }
                     }}
                     className="h-11 w-full rounded-md border border-border bg-card px-3 text-helper outline-none transition-colors focus:border-primary disabled:opacity-50"
                   >
@@ -782,9 +837,13 @@ export function AddTaskDialog({ open, onClose, initialCaseId, initialClientId }:
                       id="task-sub-cat"
                       value={form.subCategory}
                       onChange={(e) => {
-                        update("subCategory", e.target.value);
-                        update("selectedSubCategories", e.target.value ? [e.target.value] : []);
+                        const val = e.target.value;
+                        update("subCategory", val);
+                        update("selectedSubCategories", val ? [val] : []);
                         update("categoryPath", []);
+                        if (!isTitleManuallyEdited && val) {
+                          update("title", formatWithClientName(val, effectiveClientName));
+                        }
                       }}
                       className="h-11 w-full rounded-md border border-border bg-card px-3 text-helper outline-none transition-colors focus:border-primary"
                     >
@@ -816,8 +875,8 @@ export function AddTaskDialog({ open, onClose, initialCaseId, initialClientId }:
                     onChange={(e) => {
                       const val = e.target.value;
                       update("categoryPath", val ? [val] : []);
-                      if (val && !form.title.trim()) {
-                        update("title", val);
+                      if (val && !isTitleManuallyEdited) {
+                        update("title", formatWithClientName(val, effectiveClientName));
                       }
                     }}
                     className="h-11 w-full rounded-md border border-border bg-card px-3 text-helper outline-none transition-colors focus:border-primary"
@@ -841,7 +900,13 @@ export function AddTaskDialog({ open, onClose, initialCaseId, initialClientId }:
                   <Input
                     id="task-custom-cat"
                     value={form.customCategory}
-                    onChange={(e) => update("customCategory", e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      update("customCategory", val);
+                      if (!isTitleManuallyEdited && val.trim()) {
+                        update("title", formatWithClientName(val, effectiveClientName));
+                      }
+                    }}
                     placeholder="e.g. Special Revenue Registry, Court Inspection, or custom deed"
                     className="h-11 rounded-md bg-background text-sm"
                     maxLength={100}
@@ -1004,7 +1069,7 @@ export function AddTaskDialog({ open, onClose, initialCaseId, initialClientId }:
 
                 {form.clientId ? (
                   (() => {
-                    const matched = clients.find((c) => c._id === form.clientId);
+                    const matched = matchedClientRecord;
                     return (
                       <div className="flex h-11 items-center justify-between rounded-md border border-primary/40 bg-primary/5 px-3">
                         <div className="flex items-center gap-2 truncate">
@@ -1071,6 +1136,16 @@ export function AddTaskDialog({ open, onClose, initialCaseId, initialClientId }:
                             onClick={() => {
                               update("clientId", cl._id);
                               setClientSearchQuery("");
+                              if (!isTitleManuallyEdited) {
+                                const workLabel =
+                                  form.categoryPath[0] ||
+                                  (form.subCategory && form.subCategory !== "__other__" ? form.subCategory : "") ||
+                                  form.customCategory.trim() ||
+                                  (form.mainCategory && form.mainCategory !== "__other__" ? form.mainCategory : "");
+                                if (workLabel) {
+                                  update("title", formatWithClientName(workLabel, cl.name));
+                                }
+                              }
                             }}
                             className="w-full text-left px-2.5 py-1.5 rounded hover:bg-primary/10 flex items-center justify-between text-foreground"
                           >
@@ -1147,8 +1222,11 @@ export function AddTaskDialog({ open, onClose, initialCaseId, initialClientId }:
 
                 <div className="flex flex-wrap gap-1.5 pt-1">
                   {subCategories.map((sc) => {
+                    const expectedStep = formatWithClientName(sc.name, effectiveClientName);
                     const alreadyInChecklist = checklist.some(
-                      (c) => c.text.toLowerCase() === sc.name.toLowerCase()
+                      (c) =>
+                        c.text.toLowerCase() === sc.name.toLowerCase() ||
+                        c.text.toLowerCase() === expectedStep.toLowerCase()
                     );
                     return (
                       <button

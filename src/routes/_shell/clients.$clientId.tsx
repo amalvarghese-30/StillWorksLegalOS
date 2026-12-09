@@ -2056,6 +2056,7 @@ function ClientProfile() {
         }}
         initialCaseId={taskCaseId}
         initialClientId={record._id}
+        initialClientName={record.name}
       />
 
       {editingCase && (
