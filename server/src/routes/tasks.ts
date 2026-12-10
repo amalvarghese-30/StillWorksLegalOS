@@ -366,6 +366,31 @@ router.use(requireAuth);
 // Filters to user's accessible tasks
 // ---------------------------------------------------------------------------
 
+function getTimezoneDayBounds(timezone = "Asia/Kolkata"): { startOfToday: Date; endOfToday: Date } {
+  const now = new Date();
+  try {
+    const dateStr = new Intl.DateTimeFormat("en-CA", {
+      timeZone: timezone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(now);
+    const tzNow = new Date(now.toLocaleString("en-US", { timeZone: timezone }));
+    const utcNow = new Date(now.toLocaleString("en-US", { timeZone: "UTC" }));
+    const offsetMs = tzNow.getTime() - utcNow.getTime();
+    const [y, m, d] = dateStr.split("-").map(Number);
+    const startUtc = Date.UTC(y, m - 1, d, 0, 0, 0, 0) - offsetMs;
+    const endUtc = Date.UTC(y, m - 1, d, 23, 59, 59, 999) - offsetMs;
+    return { startOfToday: new Date(startUtc), endOfToday: new Date(endUtc) };
+  } catch {
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    const endOfToday = new Date();
+    endOfToday.setHours(23, 59, 59, 999);
+    return { startOfToday, endOfToday };
+  }
+}
+
 router.get("/", async (req: Request, res: Response) => {
   try {
     const {
@@ -497,13 +522,11 @@ router.get("/", async (req: Request, res: Response) => {
       });
     }
 
+    const { startOfToday, endOfToday } = getTimezoneDayBounds("Asia/Kolkata");
+
     if (dueToday === "true") {
-      const startOfDay = new Date();
-      startOfDay.setHours(0, 0, 0, 0);
-      const endOfDay = new Date();
-      endOfDay.setHours(23, 59, 59, 999);
       andConditions.push({
-        deadline: { $gte: startOfDay, $lte: endOfDay },
+        deadline: { $gte: startOfToday, $lte: endOfToday },
       });
     }
 
@@ -565,10 +588,6 @@ router.get("/", async (req: Request, res: Response) => {
     const skip = (pageNum - 1) * limitNum;
 
     const now = new Date();
-    const startOfToday = new Date();
-    startOfToday.setHours(0, 0, 0, 0);
-    const endOfToday = new Date();
-    endOfToday.setHours(23, 59, 59, 999);
 
     const baseAccessibleTaskFilter: Record<string, unknown> = {
       isDeleted: { $ne: true },

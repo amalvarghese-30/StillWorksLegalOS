@@ -2351,12 +2351,18 @@ async function run() {
     const approvalReqId = reqAssignRes.body.approvalRequest?._id;
     assert(Boolean(approvalReqId), "SUITE23-APPR-002: ApprovalRequest ID returned");
 
-    // Admin approves without decision remark (now permitted: save/update without remarks)
+    // Admin approval requires a compulsory decision remark
     const emptyRemarkApprove = await request(app)
       .post(`/api/approvals/${approvalReqId}/approve`)
       .set("Authorization", `Bearer ${adminToken}`)
       .send({ decisionRemark: "   " });
-    assert(emptyRemarkApprove.status === 200, "SUITE23-APPR-003: Approval succeeds without mandatory decision remark (200)");
+    assert(emptyRemarkApprove.status === 400, "SUITE23-APPR-003: Approval without decision remark returns 400");
+
+    const validRemarkApprove = await request(app)
+      .post(`/api/approvals/${approvalReqId}/approve`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ decisionRemark: "Verified and approved reassignment" });
+    assert(validRemarkApprove.status === 200, "SUITE23-APPR-004: Approval succeeds with compulsory decision remark (200)");
 
     // Verify task assignment changed in database
     const updatedTask = await Task.findById(p0TaskRes.body.task._id);

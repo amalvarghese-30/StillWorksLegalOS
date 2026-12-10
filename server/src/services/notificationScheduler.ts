@@ -4,7 +4,8 @@ import { CalendarEvent } from "../models/CalendarEvent.js";
 import { Task } from "../models/Task.js";
 import { TaskReminderState } from "../models/TaskReminderState.js";
 import { AppSettings } from "../models/AppSettings.js";
-import { processOutboxQueue } from "./externalNotifications/index.js";
+import { User } from "../models/User.js";
+import { processOutboxQueue, queueNotification } from "./externalNotifications/index.js";
 import { dispatchDailyAdminReport } from "./dailyAdminReport.js";
 import { processAttachmentRetention } from "./attachmentRetention.js";
 import { resolveTaskClientName, resolveTaskAssigneeName } from "../utils/taskHelpers.js";
@@ -70,6 +71,7 @@ export class NotificationScheduler {
     this.scheduleOutboxWorker();
     this.scheduleDailyAdminReportJob();
     this.scheduleAttachmentRetentionJob();
+    this.scheduleAttendanceLoginCheck();
   }
 
   // ---------------------------------------------------------------------------
@@ -502,5 +504,133 @@ export class NotificationScheduler {
       this.timers.push(timer);
     };
     setTimeout(job, 30000);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 10:00 AM non-login attendance alert (WhatsApp + In-App)
+  // ---------------------------------------------------------------------------
+
+  private scheduleAttendanceLoginCheck(): void {
+    const job = async () => {
+      try {
+        await this.checkEmployeesNotLoggedInBy10Am();
+      } catch (err) {
+        console.error("[NotificationScheduler] 10:00 AM login check error:", err);
+      }
+      const timer = setTimeout(() => this.scheduleAttendanceLoginCheck(), 15 * 60 * 1000);
+      this.timers.push(timer);
+    };
+    setTimeout(job, 45000);
+  }
+
+  private async checkEmployeesNotLoggedInBy10Am(): Promise<void> {
+    const now = new Date();
+    const workingHours = await (AppSettings as any).getWorkingHoursConfig().catch(() => null);
+    if (!workingHours || typeof workingHours !== "object") return;
+
+    const { start = "10:00", end = "18:00", days = [1, 2, 3, 4, 5, 6], timezone = "Asia/Kolkata" } = workingHours;
+
+    try {
+      new Intl.DateTimeFormat("en-US", { timeZone: timezone });
+    } catch {
+      return;
+    }
+
+    const dayOfWeek = new Intl.DateTimeFormat("en-US", { timeZone: timezone, weekday: "short" }).format(now);
+    const dayMap: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+    const currentDayNum = dayMap[dayOfWeek] ?? now.getDay();
+    if (!Array.isArray(days) || !days.includes(currentDayNum)) return;
+
+    const timeParts = new Intl.DateTimeFormat("en-US", {
+      timeZone: timezone,
+      hour: "numeric",
+      minute: "numeric",
+      hour12: false,
+    }).formatToParts(now);
+
+    const currentHour = parseInt(timeParts.find((p) => p.type === "hour")?.value || "0", 10);
+    const currentMinute = parseInt(timeParts.find((p) => p.type === "minute")?.value || "0", 10);
+    const currentTotalMinutes = currentHour * 60 + currentMinute;
+
+    const [startH, startM] = (start || "10:00").split(":").map(Number);
+    const [endH, endM] = (end || "18:00").split(":").map(Number);
+    const startTotalMinutes = (isNaN(startH) ? 10 : startH) * 60 + (isNaN(startM) ? 0 : startM);
+    const endTotalMinutes = (isNaN(endH) ? 18 : endH) * 60 + (isNaN(endM) ? 0 : endM);
+
+    // Only trigger after 10:00 AM (or configured start) and within working hours
+    if (currentTotalMinutes < startTotalMinutes || currentTotalMinutes > endTotalMinutes) return;
+
+    const todayStr = new Intl.DateTimeFormat("en-CA", {
+      timeZone: timezone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(now);
+
+    const tzNow = new Date(now.toLocaleString("en-US", { timeZone: timezone }));
+    const utcNow = new Date(now.toLocaleString("en-US", { timeZone: "UTC" }));
+    const offsetMs = tzNow.getTime() - utcNow.getTime();
+    const [y, m, d] = todayStr.split("-").map(Number);
+    const startOfToday = new Date(Date.UTC(y, m - 1, d, 0, 0, 0, 0) - offsetMs);
+
+    const unloggedStaff = await User.find({
+      role: { $in: ["employee", "staff", "manager"] },
+      status: "active",
+      $or: [
+        { lastActiveAt: { $exists: false } },
+        { lastActiveAt: null },
+        { lastActiveAt: { $lt: startOfToday } },
+      ],
+    })
+      .select("_id name phone whatsappNotifications")
+      .lean();
+
+    if (unloggedStaff.length === 0) return;
+
+    const absentNames: string[] = [];
+
+    for (const emp of unloggedStaff) {
+      absentNames.push(emp.name);
+      const dedupeKey = `login-alert-10am:${emp._id.toString()}:${todayStr}`;
+      const msg = `Good morning ${emp.name}, you have not logged in to StillWorks LegalOS by ${start}. Please sign in to check your assigned tasks and hearings.`;
+
+      await NotificationService.createNotification(
+        {
+          userId: emp._id as Types.ObjectId,
+          type: "SYSTEM_ALERT",
+          title: "10:00 AM Login Reminder",
+          message: msg,
+          dedupeKey,
+        },
+        this.io,
+      );
+
+      if (emp.phone && emp.whatsappNotifications !== false) {
+        await queueNotification({
+          recipientId: emp._id.toString(),
+          channel: "whatsapp",
+          eventType: "ATTENDANCE_10AM_REMINDER",
+          title: "10:00 AM Login Reminder",
+          message: msg,
+          recipientContact: emp.phone,
+          metadata: { dedupeKey: `wa-${dedupeKey}` },
+        });
+      }
+    }
+
+    // Also notify administrators once per day
+    const admins = await User.find({ role: "admin", status: "active" }).select("_id").lean();
+    for (const admin of admins) {
+      await NotificationService.createNotification(
+        {
+          userId: admin._id as Types.ObjectId,
+          type: "SYSTEM_ALERT",
+          title: `Staff Login Alert (${start})`,
+          message: `${absentNames.length} staff member(s) have not logged in by ${start}: ${absentNames.join(", ")}`,
+          dedupeKey: `admin-login-alert-10am:${admin._id.toString()}:${todayStr}`,
+        },
+        this.io,
+      );
+    }
   }
 }

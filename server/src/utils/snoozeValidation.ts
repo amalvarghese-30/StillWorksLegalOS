@@ -21,11 +21,19 @@ export function validateSnoozePayload(
 
   const body = payload as Record<string, unknown>;
   const nowMs = serverNow.getTime();
-  const MIN_HOURS = 0.5;
-  const MAX_HOURS = 168.0;
+  const MIN_HOURS = 1 / 60; // 1 minute
+  const MAX_HOURS = 168.0; // 7 days
   const maxUntilMs = nowMs + MAX_HOURS * 60 * 60 * 1000;
 
-  const rawHours = body["hours"] !== undefined ? body["hours"] : body["durationHours"];
+  const rawMinutes = body["minutes"];
+  const rawHours =
+    body["hours"] !== undefined
+      ? body["hours"]
+      : body["durationHours"] !== undefined
+        ? body["durationHours"]
+        : typeof rawMinutes === "number"
+          ? rawMinutes / 60
+          : undefined;
   const rawSnoozeUntil = body["snoozeUntil"];
 
   // 1. Duration-based path

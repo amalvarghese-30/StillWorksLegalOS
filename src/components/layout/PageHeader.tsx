@@ -37,11 +37,11 @@ export function PageHeader({
           </span>
         ))}
       </nav>
-      <div className="mt-2.5 sm:mt-3 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between min-w-0">
-        <div className="min-w-0 flex-1">
-          <h1 className="font-display text-xl sm:text-2xl lg:text-page font-bold tracking-tight leading-tight text-foreground break-words">{title}</h1>
+      <div className="mt-2.5 sm:mt-3 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between min-w-0">
+        <div className="min-w-0 sm:min-w-[240px] flex-1">
+          <h1 className="font-display text-xl sm:text-2xl lg:text-page font-bold tracking-tight leading-tight text-foreground">{title}</h1>
           {subtitle ? (
-            <p className="mt-1 max-w-2xl text-xs sm:text-sm lg:text-body text-muted-foreground leading-relaxed break-words">{subtitle}</p>
+            <p className="mt-1 max-w-2xl text-xs sm:text-sm lg:text-body text-muted-foreground leading-relaxed">{subtitle}</p>
           ) : null}
         </div>
         {actions ? <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto min-w-0">{actions}</div> : null}

@@ -114,6 +114,7 @@ function ApprovalsPage() {
   const [isDrawerOpen, setIsDrawerOpen] = useState<boolean>(false);
   const [rejectModalItem, setRejectModalItem] = useState<ApprovalItem | null>(null);
   const [isRejectModalOpen, setIsRejectModalOpen] = useState<boolean>(false);
+  const [modalMode, setModalMode] = useState<"approve" | "reject">("reject");
   const [processingIds, setProcessingIds] = useState<Set<string>>(new Set());
 
   // Backend Metrics
@@ -260,8 +261,15 @@ function ApprovalsPage() {
     setIsDrawerOpen(false);
   };
 
-  // Quick or Drawer Approve
-  const handleApprove = async (item: ApprovalItem) => {
+  // Open compulsory remark modal before approving
+  const handleApprove = (item: ApprovalItem) => {
+    setRejectModalItem(item);
+    setModalMode("approve");
+    setIsRejectModalOpen(true);
+  };
+
+  // Confirm Approve with compulsory remark
+  const handleConfirmApprove = async (item: ApprovalItem, remark: string) => {
     const itemId = item._id;
     setProcessingIds((prev) => new Set(prev).add(itemId));
     const toastId = `approve-${itemId}`;
@@ -271,15 +279,14 @@ function ApprovalsPage() {
       const rawId = item.rawApprovalId || (itemId.startsWith("approval_req_") ? itemId.replace(/^approval_req_/, "") : null);
 
       if (rawId) {
-        await approveRequest.mutateAsync({ id: rawId, decisionRemark: "Approved by administrator" });
+        await approveRequest.mutateAsync({ id: rawId, decisionRemark: remark });
       } else {
         const target = parseTarget(item);
 
         if (target.taskId) {
           try {
-            await approveTask.mutateAsync({ taskId: target.taskId });
+            await approveTask.mutateAsync({ taskId: target.taskId, remark });
           } catch {
-            // Fallback to updateTask with status completed
             await updateTask.mutateAsync({
               id: target.taskId,
               data: { status: "completed" },
@@ -323,6 +330,7 @@ function ApprovalsPage() {
   // Trigger Rejection Modal
   const handleOpenRejectModal = (item: ApprovalItem) => {
     setRejectModalItem(item);
+    setModalMode("reject");
     setIsRejectModalOpen(true);
   };
 
@@ -670,12 +678,13 @@ function ApprovalsPage() {
         isProcessing={selectedItem ? processingIds.has(selectedItem._id) : false}
       />
 
-      {/* Rejection Feedback Modal */}
+      {/* Approval / Rejection Compulsory Remark Modal */}
       <ApprovalRejectModal
         item={rejectModalItem}
         isOpen={isRejectModalOpen}
+        mode={modalMode}
         onClose={() => setIsRejectModalOpen(false)}
-        onConfirm={handleConfirmReject}
+        onConfirm={modalMode === "approve" ? handleConfirmApprove : handleConfirmReject}
         isSubmitting={rejectModalItem ? processingIds.has(rejectModalItem._id) : false}
       />
     </div>

@@ -125,6 +125,11 @@ export function PendingTaskReminderAlerts() {
   const [isBulkView, setIsBulkView] = useState(false);
   const [selectedTaskIds, setSelectedTaskIds] = useState<Set<string>>(new Set());
 
+  // Manual Snooze (Days / Hours / Minutes)
+  const [snoozeDays, setSnoozeDays] = useState("");
+  const [snoozeHours, setSnoozeHours] = useState("");
+  const [snoozeMinutes, setSnoozeMinutes] = useState("");
+
   // Postpone modal state
   const [postponeModalTarget, setPostponeModalTarget] = useState<{
     taskIds: string[];
@@ -253,6 +258,34 @@ export function PendingTaskReminderAlerts() {
     } catch (err: any) {
       console.error("[PendingTaskReminderAlerts] Snooze error:", err);
       toast.error(err?.message || "Failed to snooze reminder on server. Please try again.");
+    } finally {
+      setActionPending(null);
+    }
+  };
+
+  // 1b. Manual Snooze (Days / Hours / Minutes)
+  const handleManualSnooze = async () => {
+    if (!currentAlert || actionPending) return;
+    const d = Math.max(0, parseInt(snoozeDays || "0", 10) || 0);
+    const h = Math.max(0, parseInt(snoozeHours || "0", 10) || 0);
+    const m = Math.max(0, parseInt(snoozeMinutes || "0", 10) || 0);
+    const totalMinutes = d * 24 * 60 + h * 60 + m;
+    if (totalMinutes < 1) {
+      toast.error("Please enter at least 1 minute, hour, or day to snooze.");
+      return;
+    }
+    const targetAlert = currentAlert;
+    setActionPending("snooze");
+    try {
+      await api.post(`/tasks/${targetAlert.taskId}/reminders/snooze`, { minutes: totalMinutes });
+      transientSuppressedRef.current.add(targetAlert.taskId);
+      setSnoozeDays("");
+      setSnoozeHours("");
+      setSnoozeMinutes("");
+      removeCurrentAlert();
+      toast.info(`Reminder for "${targetAlert.taskTitle}" snoozed for ${d > 0 ? `${d}d ` : ""}${h > 0 ? `${h}h ` : ""}${m > 0 ? `${m}m` : ""}`.trim());
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to snooze reminder on server.");
     } finally {
       setActionPending(null);
     }
@@ -864,6 +897,67 @@ export function PendingTaskReminderAlerts() {
                 )}
               </>
             )
+          )}
+
+          {/* Manual Remind Me Later (Days / Hours / Minutes) */}
+          {!isBulkView && currentAlert && (
+            <div className="rounded-lg border border-border/80 bg-muted/30 p-3 space-y-2">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                <Clock size={13} className="text-primary" />
+                <span>Remind Me Later (Custom Time)</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-1">
+                  <Input
+                    type="number"
+                    min={0}
+                    max={7}
+                    value={snoozeDays}
+                    onChange={(e) => setSnoozeDays(e.target.value)}
+                    placeholder="0"
+                    className="h-8 w-14 text-xs text-center"
+                    aria-label="Snooze days"
+                  />
+                  <span className="text-[11px] text-muted-foreground">days</span>
+                </div>
+                <div className="flex items-center gap-1">
+                  <Input
+                    type="number"
+                    min={0}
+                    max={23}
+                    value={snoozeHours}
+                    onChange={(e) => setSnoozeHours(e.target.value)}
+                    placeholder="0"
+                    className="h-8 w-14 text-xs text-center"
+                    aria-label="Snooze hours"
+                  />
+                  <span className="text-[11px] text-muted-foreground">hrs</span>
+                </div>
+                <div className="flex items-center gap-1">
+                  <Input
+                    type="number"
+                    min={0}
+                    max={59}
+                    value={snoozeMinutes}
+                    onChange={(e) => setSnoozeMinutes(e.target.value)}
+                    placeholder="0"
+                    className="h-8 w-14 text-xs text-center"
+                    aria-label="Snooze minutes"
+                  />
+                  <span className="text-[11px] text-muted-foreground">mins</span>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  disabled={Boolean(actionPending)}
+                  onClick={handleManualSnooze}
+                  className="h-8 text-xs font-semibold ml-auto"
+                >
+                  Set Snooze
+                </Button>
+              </div>
+            </div>
           )}
 
           {/* ========================================================== */}

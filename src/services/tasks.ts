@@ -445,8 +445,8 @@ export const useUpdateSubItem = useUpdateChecklistSubItem;
 
 export function useApproveTask() {
   const qc = useQueryClient();
-  return useMutation<{ task: TaskRecord }, Error, { taskId: string }>({
-    mutationFn: ({ taskId }) => api.post(`/tasks/${taskId}/approve`, {}),
+  return useMutation<{ task: TaskRecord }, Error, { taskId: string; remark?: string }>({
+    mutationFn: ({ taskId, remark }) => api.post(`/tasks/${taskId}/approve`, remark ? { remark } : {}),
     onSuccess: (res, vars) => {
       if (res?.task) updateTaskInQueryCache(qc, res.task);
       qc.invalidateQueries({ queryKey: taskKeys.detail(vars.taskId) });

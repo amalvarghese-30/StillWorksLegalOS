@@ -2333,9 +2333,14 @@ router.get("/approvals/:id", requireAdminOrPermission("approvals"), async (req: 
 // ---------------------------------------------------------------------------
 async function handleAdminApprove(req: Request, res: Response) {
   try {
-    const remarkCheck = validateRemark(req.body.remark || req.body.decisionRemark);
+    const rawRemark = req.body.remark || req.body.reason || req.body.decisionRemark;
+    const remarkCheck = validateRemark(rawRemark);
     if (!remarkCheck.valid) {
       res.status(400).json({ message: remarkCheck.error, field: "remark" });
+      return;
+    }
+    if (!remarkCheck.clean) {
+      res.status(400).json({ message: "A remark is required when approving a request", field: "remark" });
       return;
     }
 
@@ -2344,7 +2349,7 @@ async function handleAdminApprove(req: Request, res: Response) {
       rawId,
       user: req.user,
       userId: req.userId!,
-      cleanRemark: remarkCheck.clean!,
+      cleanRemark: remarkCheck.clean,
       ip: req.ip,
       userAgent: req.headers["user-agent"],
       io: req.app.get("io"),

@@ -9,7 +9,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { AlertTriangle, Loader2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Loader2 } from "lucide-react";
 import type { ApprovalItem } from "@/services/admin";
 
 interface ApprovalRejectModalProps {
@@ -18,6 +18,7 @@ interface ApprovalRejectModalProps {
   onClose: () => void;
   onConfirm: (item: ApprovalItem, reason: string) => Promise<void>;
   isSubmitting?: boolean;
+  mode?: "approve" | "reject";
 }
 
 export function ApprovalRejectModal({
@@ -26,9 +27,11 @@ export function ApprovalRejectModal({
   onClose,
   onConfirm,
   isSubmitting = false,
+  mode = "reject",
 }: ApprovalRejectModalProps) {
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const isApprove = mode === "approve";
 
   useEffect(() => {
     if (isOpen) {
@@ -43,11 +46,15 @@ export function ApprovalRejectModal({
     e.preventDefault();
     const cleanReason = reason.trim();
     if (!cleanReason) {
-      setError("Please provide a reason or instructions explaining why changes are requested.");
+      setError(
+        isApprove
+          ? "Please enter a compulsory approval remark before confirming."
+          : "Please provide a reason or instructions explaining why changes are requested."
+      );
       return;
     }
     if (cleanReason.length > 1000) {
-      setError("Rejection reason cannot exceed 1000 characters.");
+      setError("Remark cannot exceed 1000 characters.");
       return;
     }
 
@@ -55,7 +62,7 @@ export function ApprovalRejectModal({
       await onConfirm(item, cleanReason);
       onClose();
     } catch (err: any) {
-      setError(err?.message || "Failed to process rejection. Please try again.");
+      setError(err?.message || (isApprove ? "Failed to approve request. Please try again." : "Failed to process rejection. Please try again."));
     }
   };
 
@@ -64,16 +71,18 @@ export function ApprovalRejectModal({
       <DialogContent className="sm:max-w-md">
         <form onSubmit={handleSubmit}>
           <DialogHeader>
-            <div className="flex items-center gap-2 text-rose-600 dark:text-rose-400">
-              <span className="grid size-8 place-items-center rounded-lg bg-rose-500/10">
-                <AlertTriangle size={18} />
+            <div className={`flex items-center gap-2 ${isApprove ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
+              <span className={`grid size-8 place-items-center rounded-lg ${isApprove ? "bg-emerald-500/10" : "bg-rose-500/10"}`}>
+                {isApprove ? <CheckCircle2 size={18} /> : <AlertTriangle size={18} />}
               </span>
               <DialogTitle className="text-lg font-semibold text-foreground">
-                Request Changes / Reject
+                {isApprove ? "Approve Request" : "Request Changes / Reject"}
               </DialogTitle>
             </div>
             <DialogDescription className="text-xs text-muted-foreground pt-1">
-              Provide feedback or specific instructions so the requester can make necessary corrections.
+              {isApprove
+                ? "A compulsory approval remark is required for audit compliance before approving this request."
+                : "Provide feedback or specific instructions so the requester can make necessary corrections."}
             </DialogDescription>
           </DialogHeader>
 
@@ -92,7 +101,8 @@ export function ApprovalRejectModal({
 
             <div className="space-y-1.5">
               <Label htmlFor="reject-reason" className="text-xs font-semibold text-foreground">
-                Reason for Rejection / Instructions <span className="text-rose-500">*</span>
+                {isApprove ? "Approval Remark" : "Reason for Rejection / Instructions"}{" "}
+                <span className={isApprove ? "text-emerald-600" : "text-rose-500"}>*</span>
               </Label>
               <textarea
                 id="reject-reason"
@@ -103,8 +113,16 @@ export function ApprovalRejectModal({
                   if (error) setError(null);
                 }}
                 disabled={isSubmitting}
-                placeholder="e.g. Please verify the client affidavit signature and attach the stamped counter-deed before re-submitting."
-                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm placeholder:text-muted-foreground/60 focus:border-rose-500 focus:outline-none focus:ring-1 focus:ring-rose-500 disabled:opacity-50 resize-none"
+                placeholder={
+                  isApprove
+                    ? "e.g. Verified all uploaded documents and client details. Approved for completion."
+                    : "e.g. Please verify the client affidavit signature and attach the stamped counter-deed before re-submitting."
+                }
+                className={`w-full rounded-lg border border-border bg-background px-3 py-2 text-sm placeholder:text-muted-foreground/60 focus:outline-none focus:ring-1 disabled:opacity-50 resize-none ${
+                  isApprove
+                    ? "focus:border-emerald-500 focus:ring-emerald-500"
+                    : "focus:border-rose-500 focus:ring-rose-500"
+                }`}
               />
               <div className="flex items-center justify-between text-[11px] text-muted-foreground">
                 <span>Required for transparency & audit compliance</span>
@@ -132,13 +150,19 @@ export function ApprovalRejectModal({
             <Button
               type="submit"
               disabled={isSubmitting}
-              className="bg-rose-600 hover:bg-rose-700 text-white text-xs shadow-soft"
+              className={
+                isApprove
+                  ? "bg-emerald-600 hover:bg-emerald-700 text-white text-xs shadow-soft"
+                  : "bg-rose-600 hover:bg-rose-700 text-white text-xs shadow-soft"
+              }
             >
               {isSubmitting ? (
                 <>
                   <Loader2 size={14} className="mr-1.5 animate-spin" />
                   Submitting…
                 </>
+              ) : isApprove ? (
+                "Confirm Approval"
               ) : (
                 "Confirm Rejection"
               )}

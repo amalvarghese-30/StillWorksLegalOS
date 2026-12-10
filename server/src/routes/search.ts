@@ -138,6 +138,8 @@ router.get("/", async (req: Request, res: Response) => {
             { title: queryRegex },
             { category: queryRegex },
             { description: queryRegex },
+            { "checklist.text": queryRegex },
+            { "checklist.subItems.text": queryRegex },
           ],
         };
 

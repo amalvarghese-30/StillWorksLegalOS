@@ -155,6 +155,7 @@ export const EXCEL_TAXONOMY: TaxonomyGroup[] = [
       { name: "Release Deed" },
       { name: "Assignment Deed" },
       { name: "Rectification Deed", note: "Primary Excel source placement" },
+      { name: "Car Agreement" },
       { name: "Cancellation Deed" },
       { name: "WILL" },
       { name: "Agreement for Sale Registration" },
