@@ -2950,10 +2950,22 @@ router.post("/:id/approve", requireResourceAccess("task"), async (req: Request, 
     }
 
     const now = new Date();
+    const cleanRemark =
+      (typeof req.body.remark === "string" && req.body.remark.trim()) ||
+      (typeof req.body.decisionRemark === "string" && req.body.decisionRemark.trim()) ||
+      "";
     task.status = "completed";
     if (!task.completedAt) task.completedAt = now;
     task.approvedAt = now;
     task.rejectedAt = null;
+    if (cleanRemark) {
+      task.remarks.push({
+        text: `Approved: ${cleanRemark}`,
+        author: req.user?.name || "Administrator",
+        authorId: new Types.ObjectId(req.userId!),
+        createdAt: now,
+      });
+    }
     await task.save();
 
     await ApprovalRequest.updateMany(

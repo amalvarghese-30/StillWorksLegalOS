@@ -8317,6 +8317,130 @@ const { NotificationService } = await import("../services/notifications.js");
     assert(postLogoutMe.status === 401, "S52-19: Token is rejected after server logout");
   }
 
+  // =========================================================================
+  // Suite 53: Subtask Global Search, Custom Snooze Minutes, Compulsory Approval Remark & Due-Today IST Bounds
+  // =========================================================================
+  {
+    console.log("\n--- Suite 53: Subtask Search, Custom Snooze, Compulsory Approval Remark & Due-Today ---");
+    const s53Admin = await createUser({
+      name: "S53 Admin",
+      email: "s53admin@test.com",
+      role: "admin",
+    });
+    const s53AdminToken = await createToken(s53Admin);
+
+    const s53StaffA = await createUser({
+      name: "S53 Staff A",
+      email: "s53staffa@test.com",
+      role: "employee",
+      permissions: {
+        dashboard: true, clients: true, cases: true, tasks: true,
+        documents: true, calendar: true, chat: true, reports: false,
+        employees: false, approvals: false, auditLogs: false, settings: false,
+      },
+    });
+    const s53StaffAToken = await createToken(s53StaffA);
+
+    const s53StaffB = await createUser({
+      name: "S53 Staff B",
+      email: "s53staffb@test.com",
+      role: "employee",
+      permissions: {
+        dashboard: true, clients: true, cases: true, tasks: true,
+        documents: true, calendar: true, chat: true, reports: false,
+        employees: false, approvals: false, auditLogs: false, settings: false,
+      },
+    });
+    const s53StaffBToken = await createToken(s53StaffB);
+
+    const s53Task = await Task.create({
+      title: "S53 Main Matter Deliverable",
+      status: "in_progress",
+      priority: "Medium",
+      deadline: new Date(Date.now() + 60 * 60 * 1000),
+      assignedTo: s53StaffA._id,
+      assignedUsers: [s53StaffA._id],
+      createdBy: s53Admin._id,
+      checklist: [
+        {
+          text: "Collect UniqueSubtaskTokenXYZ",
+          done: false,
+          subItems: [{ text: "Verify NestedSubItemToken999", done: false }],
+        },
+      ],
+    });
+
+    // 1. Global search matches checklist.text and checklist.subItems.text
+    const adminSubSearch = await request(app)
+      .get("/api/search?q=UniqueSubtaskTokenXYZ")
+      .set("Authorization", `Bearer ${s53AdminToken}`);
+    assert(adminSubSearch.status === 200, "S53-01: Global search by checklist text returns 200");
+    assert(
+      adminSubSearch.body.tasks?.some((t: any) => t._id === s53Task._id.toString()),
+      "S53-02: Admin global search finds task by checklist item text"
+    );
+
+    const staffASubSearch = await request(app)
+      .get("/api/search?q=NestedSubItemToken999")
+      .set("Authorization", `Bearer ${s53StaffAToken}`);
+    assert(
+      staffASubSearch.body.tasks?.some((t: any) => t._id === s53Task._id.toString()),
+      "S53-03: Assigned employee global search finds task by nested subItem text"
+    );
+
+    const staffBSubSearch = await request(app)
+      .get("/api/search?q=UniqueSubtaskTokenXYZ")
+      .set("Authorization", `Bearer ${s53StaffBToken}`);
+    assert(
+      !staffBSubSearch.body.tasks?.some((t: any) => t._id === s53Task._id.toString()),
+      "S53-04: Unrelated employee cannot discover scoped task via subtask search"
+    );
+
+    // 2. Custom snooze in minutes (15 mins accepted, 0 mins rejected)
+    const zeroSnooze = await request(app)
+      .post(`/api/tasks/${s53Task._id}/reminders/snooze`)
+      .set("Authorization", `Bearer ${s53StaffAToken}`)
+      .send({ minutes: 0 });
+    assert(zeroSnooze.status === 400, "S53-05: Snooze with 0 minutes rejected with 400");
+
+    const customMinSnooze = await request(app)
+      .post(`/api/tasks/${s53Task._id}/reminders/snooze`)
+      .set("Authorization", `Bearer ${s53StaffAToken}`)
+      .send({ minutes: 15 });
+    assert(customMinSnooze.status === 200, "S53-06: Snooze with 15 minutes returns 200");
+    assert(Boolean(customMinSnooze.body.snoozedUntil), "S53-07: Snooze returns snoozedUntil timestamp");
+
+    // 3. Due today filter returns task due today
+    const dueTodayRes = await request(app)
+      .get("/api/tasks?dueToday=true")
+      .set("Authorization", `Bearer ${s53AdminToken}`);
+    assert(dueTodayRes.status === 200, "S53-08: GET /api/tasks?dueToday=true returns 200");
+    assert(
+      dueTodayRes.body.tasks?.some((t: any) => t._id === s53Task._id.toString()),
+      "S53-09: Task due today appears in dueToday=true filter"
+    );
+
+    // 4. Compulsory remark on approval (POST /api/admin/approvals/:id/approve)
+    const s53ApprovalTask = await Task.create({
+      title: "S53 Approval Remark Check",
+      status: "pending_approval",
+      priority: "High",
+      assignedTo: s53StaffA._id,
+      createdBy: s53Admin._id,
+    });
+    const noRemarkAdminApprove = await request(app)
+      .post(`/api/admin/approvals/task_${s53ApprovalTask._id}/approve`)
+      .set("Authorization", `Bearer ${s53AdminToken}`)
+      .send({});
+    assert(noRemarkAdminApprove.status === 400, "S53-10: Admin approve without remark returns 400");
+
+    const withRemarkAdminApprove = await request(app)
+      .post(`/api/admin/approvals/task_${s53ApprovalTask._id}/approve`)
+      .set("Authorization", `Bearer ${s53AdminToken}`)
+      .send({ remark: "Verified and approved in E2E suite" });
+    assert(withRemarkAdminApprove.status === 200, "S53-11: Admin approve with remark returns 200");
+  }
+
 
   try {
     if (mongoose.connection.readyState === 1) {

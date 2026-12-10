@@ -5,6 +5,7 @@ import { Task } from "../models/Task.js";
 import { TaskReminderState } from "../models/TaskReminderState.js";
 import { AppSettings } from "../models/AppSettings.js";
 import { User } from "../models/User.js";
+import { NotificationOutbox } from "../models/NotificationOutbox.js";
 import { processOutboxQueue, queueNotification } from "./externalNotifications/index.js";
 import { dispatchDailyAdminReport } from "./dailyAdminReport.js";
 import { processAttachmentRetention } from "./attachmentRetention.js";
@@ -594,7 +595,7 @@ export class NotificationScheduler {
       const dedupeKey = `login-alert-10am:${emp._id.toString()}:${todayStr}`;
       const msg = `Good morning ${emp.name}, you have not logged in to StillWorks LegalOS by ${start}. Please sign in to check your assigned tasks and hearings.`;
 
-      await NotificationService.createNotification(
+      const createdNotif = await NotificationService.createNotification(
         {
           userId: emp._id as Types.ObjectId,
           type: "SYSTEM_ALERT",
@@ -605,16 +606,23 @@ export class NotificationScheduler {
         this.io,
       );
 
-      if (emp.phone && emp.whatsappNotifications !== false) {
-        await queueNotification({
-          recipientId: emp._id.toString(),
-          channel: "whatsapp",
-          eventType: "ATTENDANCE_10AM_REMINDER",
-          title: "10:00 AM Login Reminder",
-          message: msg,
-          recipientContact: emp.phone,
-          metadata: { dedupeKey: `wa-${dedupeKey}` },
+      if (createdNotif && emp.phone && emp.whatsappNotifications !== false) {
+        const waDedupeKey = `wa-${dedupeKey}`;
+        const alreadyQueued = await NotificationOutbox.exists({
+          recipientId: emp._id,
+          "metadata.dedupeKey": waDedupeKey,
         });
+        if (!alreadyQueued) {
+          await queueNotification({
+            recipientId: emp._id.toString(),
+            channel: "whatsapp",
+            eventType: "ATTENDANCE_10AM_REMINDER",
+            title: "10:00 AM Login Reminder",
+            message: msg,
+            recipientContact: emp.phone,
+            metadata: { dedupeKey: waDedupeKey },
+          });
+        }
       }
     }
 
