@@ -547,7 +547,7 @@ function EditCallDialogInner({ open, onClose, task }: { open: boolean; onClose: 
 
       {/* Delete confirmation alert */}
       <AlertDialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
-        <AlertDialogContent>
+        <AlertDialogContent className="z-[70]" overlayClassName="z-[65]">
           <AlertDialogHeader>
             <AlertDialogTitle>Delete Call Reminder</AlertDialogTitle>
             <AlertDialogDescription>

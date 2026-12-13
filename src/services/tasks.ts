@@ -304,6 +304,9 @@ export function useDeleteTask() {
       qc.invalidateQueries({ queryKey: reportKeys.all });
       qc.invalidateQueries({ queryKey: ["notifications"] });
     },
+    onError: () => {
+      qc.invalidateQueries({ queryKey: taskKeys.all });
+    },
   });
 }
 

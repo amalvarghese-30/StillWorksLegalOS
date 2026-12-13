@@ -201,7 +201,6 @@ function TaskDetailDialogInner({
   const [newSubItemText, setNewSubItemText] = useState<{ [itemId: string]: string }>({});
 
   // Submodals and confirmations
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showCompletionDialog, setShowCompletionDialog] = useState(false);
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
   const [showForwardModal, setShowForwardModal] = useState(false);
@@ -782,7 +781,7 @@ function TaskDetailDialogInner({
     try {
       await deleteTask.mutateAsync(rawId);
       toast.success(`Task "${activeTask.title || task.title}" deleted`);
-      setShowDeleteConfirm(false);
+      setShowAdminDeleteModal(false);
       onClose();
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Failed to delete task");
@@ -867,6 +866,18 @@ function TaskDetailDialogInner({
           hideCloseButton={true}
           onInteractOutside={(e) => {
             e.preventDefault();
+            if (
+              showAdminDeleteModal ||
+              showRequestDeleteModal ||
+              showForwardModal ||
+              showReassignModal ||
+              showRejectModal ||
+              showRescheduleModal ||
+              showCompletionDialog ||
+              showDiscardConfirm
+            ) {
+              return;
+            }
             handleAttemptClose();
           }}
           onEscapeKeyDown={(e) => {
@@ -1633,17 +1644,39 @@ function TaskDetailDialogInner({
           {/* Action Footer */}
           <div className="flex items-center justify-between border-t border-border pt-4 mt-6 flex-wrap gap-3">
             <div>
-              {canDeleteTask && (
+              {isAdmin ? (
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => setShowDeleteConfirm(true)}
+                  onClick={() => setShowAdminDeleteModal(true)}
                   className="h-10 text-destructive border-destructive/30 hover:bg-destructive/10 hover:text-destructive text-xs font-semibold rounded-lg"
                 >
                   <Trash2 className="h-4 w-4 mr-1.5" />
                   Delete Task
                 </Button>
-              )}
+              ) : canDeleteTask ? (
+                activeTask.pendingDeletion ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled
+                    className="h-10 text-amber-600 border-amber-500/30 bg-amber-500/10 text-xs font-semibold rounded-lg"
+                  >
+                    <Trash2 className="h-4 w-4 mr-1.5" />
+                    Deletion Pending Approval
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setShowRequestDeleteModal(true)}
+                    className="h-10 text-destructive border-destructive/30 hover:bg-destructive/10 hover:text-destructive text-xs font-semibold rounded-lg"
+                  >
+                    <Trash2 className="h-4 w-4 mr-1.5" />
+                    Request Deletion
+                  </Button>
+                )
+              ) : null}
             </div>
 
             <div className="flex items-center gap-2.5">
@@ -1685,38 +1718,6 @@ function TaskDetailDialogInner({
           </div>
         </DialogContent>
       </Dialog>
-
-      {/* Delete Confirmation Modal */}
-      {showDeleteConfirm && (
-        <Dialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
-          <DialogContent className="max-w-md p-6 rounded-xl">
-            <h3 className="text-base font-bold text-foreground">Confirm Task Deletion</h3>
-            <p className="text-xs text-muted-foreground mt-2">
-              Are you sure you want to delete this task? This action cannot be undone and will
-              remove all checklist steps and associated notes.
-            </p>
-            <div className="flex justify-end gap-2.5 mt-5">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setShowDeleteConfirm(false)}
-                className="text-xs"
-              >
-                Cancel
-              </Button>
-              <Button
-                variant="destructive"
-                size="sm"
-                onClick={handleDeleteTask}
-                disabled={deleteTask.isPending}
-                className="text-xs"
-              >
-                {deleteTask.isPending ? "Deleting..." : "Delete Permanently"}
-              </Button>
-            </div>
-          </DialogContent>
-        </Dialog>
-      )}
 
       {/* Task Completion / Approval Submission Dialog */}
       {showCompletionDialog && (

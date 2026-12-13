@@ -681,7 +681,7 @@ function EditEmployeeDialogInner({ employee, onClose }: { employee: EmployeeReco
 
       {/* Delete Confirmation Alert */}
       <AlertDialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
-        <AlertDialogContent className="rounded-xl border border-border bg-card p-6 shadow-lift max-w-md">
+        <AlertDialogContent className="z-[70] rounded-xl border border-border bg-card p-6 shadow-lift max-w-md" overlayClassName="z-[65]">
           <AlertDialogHeader>
             <AlertDialogTitle className="text-title font-semibold text-destructive flex items-center gap-2">
               <Trash2 size={18} />
