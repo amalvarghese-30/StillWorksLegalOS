@@ -599,9 +599,9 @@ export async function fetchApprovalDetail(rawId: string) {
       .populate({
         path: "entityId",
         populate: [
-          { path: "caseId", select: "title number courtCaseId countCaseNumber parties" },
-          { path: "clientId", select: "name phone email" },
-          { path: "assignedTo", select: "name email role avatarUrl" },
+          { path: "caseId", select: "title number courtCaseId countCaseNumber parties", strictPopulate: false },
+          { path: "clientId", select: "name phone email", strictPopulate: false },
+          { path: "assignedTo", select: "name email role avatarUrl", strictPopulate: false },
         ],
       })
       .lean();

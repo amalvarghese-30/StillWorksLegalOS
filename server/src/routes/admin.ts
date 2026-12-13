@@ -1776,17 +1776,27 @@ router.get("/approvals", requireAdminOrPermission("approvals"), async (req: Requ
         .populate({
           path: "entityId",
           populate: [
-            { path: "caseId", select: "title number courtCaseId countCaseNumber" },
-            { path: "clientId", select: "name phone email" },
-            { path: "assignedTo", select: "name email role avatarUrl" },
+            { path: "caseId", select: "title number courtCaseId countCaseNumber parties", strictPopulate: false },
+            { path: "clientId", select: "name phone email", strictPopulate: false },
+            { path: "assignedTo", select: "name email role avatarUrl", strictPopulate: false },
           ],
         })
         .sort({ createdAt: -1 })
         .lean(),
     ]);
 
-    // Fetch documents attached to any of the tasks
-    const taskIds = tasks.map((t: any) => t._id);
+    // Fetch documents attached to any of the tasks (standalone + ApprovalRequest tasks)
+    const taskIdsSet = new Set<string>();
+    tasks.forEach((t: any) => {
+      if (t._id) taskIdsSet.add(t._id.toString());
+    });
+    requests.forEach((r: any) => {
+      if (r.entityType === "Task" || r.type?.startsWith("task_")) {
+        const eid = typeof r.entityId === "object" ? r.entityId?._id?.toString() : r.entityId?.toString();
+        if (eid) taskIdsSet.add(eid);
+      }
+    });
+    const taskIds = Array.from(taskIdsSet);
     const taskDocs = taskIds.length > 0 ? await DocumentModel.find({ taskId: { $in: taskIds } })
       .select("_id name originalName size sizeFormatted mimeType state createdAt uploadedBy version taskId")
       .populate("uploadedBy", "name email role")
@@ -1933,7 +1943,7 @@ router.get("/approvals", requireAdminOrPermission("approvals"), async (req: Requ
 
     // 5. Approval Requests
     requests.forEach((r: any) => {
-      allItems.push(formatRequestApprovalItem(r, computeAging));
+      allItems.push(formatRequestApprovalItem(r, computeAging, taskDocsMap));
     });
 
     // Compute live category counts under the active status filter
@@ -2120,9 +2130,9 @@ router.get("/approvals/:id", requireAdminOrPermission("approvals"), async (req: 
         .populate({
           path: "entityId",
           populate: [
-            { path: "caseId", select: "title number courtCaseId countCaseNumber" },
-            { path: "clientId", select: "name phone email" },
-            { path: "assignedTo", select: "name email role avatarUrl" },
+            { path: "caseId", select: "title number courtCaseId countCaseNumber parties", strictPopulate: false },
+            { path: "clientId", select: "name phone email", strictPopulate: false },
+            { path: "assignedTo", select: "name email role avatarUrl", strictPopulate: false },
           ],
         })
         .lean();

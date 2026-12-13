@@ -33,7 +33,7 @@ function handleRedirect(event: Event<{ url: string }>, url: string): void {
 // ---------------------------------------------------------------------------
 const CSP_HEADER = [
   "default-src 'self'",
-  "script-src 'self' 'sha256-IoxEYENdKH6o0Ay7Mpa5AqWJBfgNF1LnVUOx/uc2bMI='",
+  "script-src 'self' 'sha256-dTgEHJZEMUFYyHg6pBjgS2eGKk4LqQnF/O81f6Fk+Go='",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "style-src-elem 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "img-src 'self' data: blob: https:",
@@ -49,7 +49,7 @@ const CSP_HEADER = [
 // Connect-src for production / packaged desktop client
 const CSP_HEADER_PROD = [
   "default-src 'self'",
-  "script-src 'self' 'sha256-IoxEYENdKH6o0Ay7Mpa5AqWJBfgNF1LnVUOx/uc2bMI='",
+  "script-src 'self' 'sha256-dTgEHJZEMUFYyHg6pBjgS2eGKk4LqQnF/O81f6Fk+Go='",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "style-src-elem 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "img-src 'self' data: blob: https:",

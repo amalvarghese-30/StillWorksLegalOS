@@ -8439,6 +8439,31 @@ const { NotificationService } = await import("../services/notifications.js");
       .set("Authorization", `Bearer ${s53AdminToken}`)
       .send({ remark: "Verified and approved in E2E suite" });
     assert(withRemarkAdminApprove.status === 200, "S53-11: Admin approve with remark returns 200");
+
+    // 5. Case ApprovalRequest does not cause StrictPopulateError (500) in /api/admin/approvals or /api/approvals
+    const s53Case = await Case.create({
+      title: "S53 Case Approval Test",
+      number: "SW-2026-5353",
+      court: "Bombay High Court",
+      status: "Active",
+      createdBy: s53Admin._id,
+    });
+    await ApprovalRequest.create({
+      type: "case_delete",
+      entityType: "Case",
+      entityId: s53Case._id,
+      requesterId: s53StaffA._id,
+      reason: "Duplicate entry",
+      status: "pending",
+    });
+    const adminApprovalsWithCase = await request(app)
+      .get("/api/admin/approvals?status=pending&category=all&sortBy=newest&page=1&limit=25")
+      .set("Authorization", `Bearer ${s53AdminToken}`);
+    assert(adminApprovalsWithCase.status === 200, "S53-12: GET /api/admin/approvals returns 200 with Case ApprovalRequest");
+    const approvalsWithCase = await request(app)
+      .get("/api/approvals?status=pending")
+      .set("Authorization", `Bearer ${s53AdminToken}`);
+    assert(approvalsWithCase.status === 200, "S53-13: GET /api/approvals returns 200 with Case ApprovalRequest");
   }
 
 
