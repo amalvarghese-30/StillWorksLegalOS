@@ -26,10 +26,16 @@ export interface ChecklistTemplate {
   items: string[];
 }
 
+export interface AgentDirectoryEntry {
+  name: string;
+  phone?: string;
+}
+
 export interface TaskOptions {
   categories: string[];
   checklistTemplates: ChecklistTemplate[];
   agents: string[];
+  agentDirectory?: AgentDirectoryEntry[];
 }
 
 export const UNIFIED_CATEGORIES: string[] = [
@@ -73,6 +79,7 @@ export const DEFAULT_TASK_OPTIONS: TaskOptions = {
     "Other Court Work",
   ].map((name) => ({ name, items: [name] })),
   agents: [],
+  agentDirectory: [],
 };
 
 export interface IAppSettings extends Document {
@@ -156,10 +163,33 @@ AppSettingsSchema.statics.getTaskOptions = async function (): Promise<TaskOption
     }
   }
 
+  // Merge legacy `agents: string[]` and `agentDirectory: AgentDirectoryEntry[]`
+  const directoryMap = new Map<string, AgentDirectoryEntry>();
+  for (const entry of stored.agentDirectory ?? []) {
+    const cleanName = typeof entry?.name === "string" ? entry.name.trim() : "";
+    if (!cleanName) continue;
+    directoryMap.set(cleanName.toLowerCase(), {
+      name: cleanName,
+      phone: typeof entry?.phone === "string" ? entry.phone.trim() : "",
+    });
+  }
+  for (const agentName of stored.agents ?? []) {
+    const cleanName = typeof agentName === "string" ? agentName.trim() : "";
+    if (!cleanName) continue;
+    const key = cleanName.toLowerCase();
+    if (!directoryMap.has(key)) {
+      directoryMap.set(key, { name: cleanName, phone: "" });
+    }
+  }
+  const mergedDirectory = Array.from(directoryMap.values()).sort((a, b) =>
+    a.name.localeCompare(b.name),
+  );
+
   return {
     categories: baseCategories,
     checklistTemplates: stored.checklistTemplates ?? DEFAULT_TASK_OPTIONS.checklistTemplates,
-    agents: stored.agents ?? DEFAULT_TASK_OPTIONS.agents,
+    agents: mergedDirectory.map((a) => a.name),
+    agentDirectory: mergedDirectory,
   };
 };
 

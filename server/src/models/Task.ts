@@ -90,6 +90,7 @@ export interface ITask extends Document {
   remarks: TaskRemark[];
   callReminder?: CallReminder;
   agent?: string;
+  agentPhone?: string;
   isCall: boolean;
   parentTaskId?: mongoose.Types.ObjectId | null;
   isDeleted: boolean;
@@ -225,6 +226,7 @@ const TaskSchema = new Schema<ITask>(
     remarks: { type: [TaskRemarkSchema], default: [] },
     callReminder: { type: CallReminderSchema, default: undefined },
     agent: { type: String, default: "" },
+    agentPhone: { type: String, default: "", trim: true },
     isCall: { type: Boolean, default: false },
     parentTaskId: { type: Schema.Types.ObjectId, ref: "Task", default: null, index: true },
     isDeleted: { type: Boolean, default: false, index: true },

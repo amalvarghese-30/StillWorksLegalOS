@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { validatePhone, sanitizePhone } from "@/lib/validation";
+import { formatChecklistWithClientName } from "@/lib/taskFormatting";
 import {
   Select,
   SelectContent,
@@ -92,6 +93,7 @@ interface TaskFieldErrors {
   title?: string;
   description?: string;
   agent?: string;
+  agentPhone?: string;
   callClientName?: string;
   callPhone?: string;
   callScheduledAt?: string;
@@ -143,6 +145,7 @@ export function AddTaskDialog({ open, onClose, initialCaseId, initialClientId, i
   const [addCallReminder, setAddCallReminder] = useState(false);
   const [agentSelect, setAgentSelect] = useState("");
   const [agentCustom, setAgentCustom] = useState("");
+  const [agentPhone, setAgentPhone] = useState("");
   const [clientSearchQuery, setClientSearchQuery] = useState("");
   const [fieldErrors, setFieldErrors] = useState<TaskFieldErrors>({});
   const [appliedTemplates, setAppliedTemplates] = useState<string[]>([]);
@@ -165,6 +168,7 @@ export function AddTaskDialog({ open, onClose, initialCaseId, initialClientId, i
 
   const templates = options?.checklistTemplates ?? [];
   const agents = options?.agents ?? [];
+  const agentDirectory = options?.agentDirectory ?? [];
   const staff = (options?.staff ?? []).filter((s) => s._id !== (user?._id ?? ""));
   const cases = casesData?.cases ?? [];
   const clients = clientsData?.clients ?? [];
@@ -304,9 +308,10 @@ export function AddTaskDialog({ open, onClose, initialCaseId, initialClientId, i
       checklist.length > 0 ||
       addCallReminder ||
       Boolean(agentSelect) ||
-      Boolean(agentCustom)
+      Boolean(agentCustom) ||
+      Boolean(agentPhone)
     );
-  }, [form, checklist, addCallReminder, agentSelect, agentCustom, initialCaseId, initialClientId]);
+  }, [form, checklist, addCallReminder, agentSelect, agentCustom, agentPhone, initialCaseId, initialClientId]);
 
   const update = <K extends keyof FormState>(key: K, value: FormState[K]) => {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -369,7 +374,7 @@ export function AddTaskDialog({ open, onClose, initialCaseId, initialClientId, i
   const addSubCategoryToChecklist = (subCatName: string) => {
     const trimmed = subCatName.trim();
     if (!trimmed) return;
-    const formatted = formatWithClientName(trimmed, effectiveClientName);
+    const formatted = formatChecklistWithClientName(trimmed, effectiveClientName);
     // Prevent duplicate exact step if already in checklist
     if (checklist.some((c) => c.text.toLowerCase() === formatted.toLowerCase() || c.text.toLowerCase() === trimmed.toLowerCase())) {
       toast.info(`"${formatted}" is already in the checklist`);
@@ -383,7 +388,7 @@ export function AddTaskDialog({ open, onClose, initialCaseId, initialClientId, i
     if (!subCategories || subCategories.length === 0) return;
     const existingTexts = new Set(checklist.map((c) => c.text.toLowerCase()));
     const toAdd = subCategories
-      .map((sc) => formatWithClientName(sc.name.trim(), effectiveClientName))
+      .map((sc) => formatChecklistWithClientName(sc.name.trim(), effectiveClientName))
       .filter((name) => name && !existingTexts.has(name.toLowerCase()));
     if (toAdd.length === 0) {
       toast.info("All subcategories are already in the checklist");
@@ -443,6 +448,7 @@ export function AddTaskDialog({ open, onClose, initialCaseId, initialClientId, i
     setAddCallReminder(false);
     setAgentSelect("");
     setAgentCustom("");
+    setAgentPhone("");
     setClientSearchQuery("");
     setFieldErrors({});
     setAppliedTemplates([]);
@@ -492,6 +498,11 @@ export function AddTaskDialog({ open, onClose, initialCaseId, initialClientId, i
       }
     } else if (agentSelect) {
       finalAgent = agentSelect;
+    }
+
+    const finalAgentPhone = finalAgent ? agentPhone.trim() : "";
+    if (finalAgentPhone.length > 50) {
+      errors.agentPhone = "Agent phone number cannot exceed 50 characters";
     }
 
     if (addCallReminder) {
@@ -556,6 +567,7 @@ export function AddTaskDialog({ open, onClose, initialCaseId, initialClientId, i
         assignedUsers: form.assignedTo,
       }),
       ...(finalAgent && { agent: finalAgent }),
+      ...(finalAgentPhone && { agentPhone: finalAgentPhone }),
       ...(checklist.length > 0 && {
         checklist: checklist
           .filter((cl) => cl.text.trim())
@@ -1175,6 +1187,82 @@ export function AddTaskDialog({ open, onClose, initialCaseId, initialClientId, i
               </div>
             </div>
 
+            {/* ── Broker / Agent (Optional) ── */}
+            <div className="space-y-2 pt-2 border-t border-border/50">
+              <Label htmlFor="add-task-agent-select" className="text-helper">
+                Broker / Agent (Optional)
+              </Label>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <select
+                  id="add-task-agent-select"
+                  value={agentSelect}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setAgentSelect(val);
+                    setFieldErrors((prev) => ({ ...prev, agent: undefined, agentPhone: undefined }));
+                    if (!val) {
+                      setAgentCustom("");
+                      setAgentPhone("");
+                    } else if (val === "__other__") {
+                      setAgentPhone("");
+                    } else {
+                      const match = agentDirectory.find(
+                        (entry) => entry.name.toLowerCase() === val.toLowerCase(),
+                      );
+                      setAgentPhone(match?.phone ?? "");
+                    }
+                  }}
+                  className="h-11 w-full rounded-md border border-border bg-background px-3 text-helper text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+                >
+                  <option value="">None (Direct client / internal)</option>
+                  {agents.map((ag) => {
+                    const entry = agentDirectory.find(
+                      (item) => item.name.toLowerCase() === ag.toLowerCase(),
+                    );
+                    return (
+                      <option key={ag} value={ag}>
+                        {entry?.phone ? `${ag} (${entry.phone})` : ag}
+                      </option>
+                    );
+                  })}
+                  <option value="__other__">+ Add new broker / agent...</option>
+                </select>
+
+                {(agentSelect || agentSelect === "__other__") && (
+                  <Input
+                    value={agentPhone}
+                    onChange={(e) => {
+                      setAgentPhone(e.target.value);
+                      setFieldErrors((prev) => ({ ...prev, agentPhone: undefined }));
+                    }}
+                    placeholder="Agent / Broker phone number"
+                    className="h-11 rounded-md"
+                    maxLength={50}
+                  />
+                )}
+              </div>
+
+              {agentSelect === "__other__" && (
+                <Input
+                  value={agentCustom}
+                  onChange={(e) => {
+                    setAgentCustom(e.target.value);
+                    setFieldErrors((prev) => ({ ...prev, agent: undefined }));
+                  }}
+                  placeholder="Enter new agent / broker name (saved to list for future use)..."
+                  className="h-11 rounded-md"
+                  maxLength={100}
+                />
+              )}
+
+              {fieldErrors.agent && (
+                <p className="text-xs text-destructive">{fieldErrors.agent}</p>
+              )}
+              {fieldErrors.agentPhone && (
+                <p className="text-xs text-destructive">{fieldErrors.agentPhone}</p>
+              )}
+            </div>
+
             </div>{/* end CLASSIFICATION section */}
 
             {/* ── SUBTASKS & CHECKLIST SECTION ── */}
@@ -1222,7 +1310,7 @@ export function AddTaskDialog({ open, onClose, initialCaseId, initialClientId, i
 
                 <div className="flex flex-wrap gap-1.5 pt-1">
                   {subCategories.map((sc) => {
-                    const expectedStep = formatWithClientName(sc.name, effectiveClientName);
+                    const expectedStep = formatChecklistWithClientName(sc.name, effectiveClientName);
                     const alreadyInChecklist = checklist.some(
                       (c) =>
                         c.text.toLowerCase() === sc.name.toLowerCase() ||

@@ -130,7 +130,9 @@ export function TaskMetadataView({
             <Tag size={15} />
             <span>
               Agent / Broker:{" "}
-              <strong className="text-foreground">{activeTask.agent}</strong>
+              <strong className="text-foreground">
+                {activeTask.agent}{activeTask.agentPhone ? ` (${activeTask.agentPhone})` : ""}
+              </strong>
             </span>
           </div>
         )}

@@ -8466,6 +8466,103 @@ const { NotificationService } = await import("../services/notifications.js");
     assert(approvalsWithCase.status === 200, "S53-13: GET /api/approvals returns 200 with Case ApprovalRequest");
   }
 
+  // =========================================================================
+  // Suite 54: Agent Directory Persistence & Client Extra Contacts
+  // =========================================================================
+  console.log("\n--- Suite 54: Agent Directory Persistence & Client Extra Contacts ---");
+  {
+    const s54Admin = await createUser({
+      name: "S54 Admin",
+      email: "s54-admin@test.local",
+      role: "admin",
+    });
+    const s54Token = await createToken(s54Admin);
+
+    const createTaskRes = await request(app)
+      .post("/api/tasks")
+      .set("Authorization", `Bearer ${s54Token}`)
+      .send({
+        title: "S54 Agent Task",
+        agent: "Ramesh Broker",
+        agentPhone: "9820012345",
+      });
+    assert(createTaskRes.status === 201, "S54-01: Create task with agent & agentPhone returns 201");
+    assert(createTaskRes.body.task?.agent === "Ramesh Broker", "S54-02: Task stores agent name");
+    assert(createTaskRes.body.task?.agentPhone === "9820012345", "S54-03: Task stores agentPhone");
+
+    const optionsRes = await request(app)
+      .get("/api/tasks/options")
+      .set("Authorization", `Bearer ${s54Token}`);
+    assert(optionsRes.status === 200, "S54-04: GET /api/tasks/options returns 200");
+    assert(
+      Array.isArray(optionsRes.body.agents) && optionsRes.body.agents.includes("Ramesh Broker"),
+      "S54-05: New agent is saved to options.agents dropdown list",
+    );
+    assert(
+      Array.isArray(optionsRes.body.agentDirectory) &&
+        optionsRes.body.agentDirectory.some((a: any) => a.name === "Ramesh Broker" && a.phone === "9820012345"),
+      "S54-06: New agent and phone are saved to options.agentDirectory",
+    );
+
+    const taskId = createTaskRes.body.task._id;
+    const patchTaskRes = await request(app)
+      .patch(`/api/tasks/${taskId}`)
+      .set("Authorization", `Bearer ${s54Token}`)
+      .send({ agent: "Suresh Agent", agentPhone: "9811122233" });
+    assert(patchTaskRes.status === 200, "S54-07: PATCH task with new agent & phone returns 200");
+
+    const optionsAfterPatch = await request(app)
+      .get("/api/tasks/options")
+      .set("Authorization", `Bearer ${s54Token}`);
+    assert(
+      Array.isArray(optionsAfterPatch.body.agentDirectory) &&
+        optionsAfterPatch.body.agentDirectory.some((a: any) => a.name === "Suresh Agent" && a.phone === "9811122233"),
+      "S54-08: Updated agent & phone saved to options.agentDirectory",
+    );
+
+    const badClientRes = await request(app)
+      .post("/api/clients")
+      .set("Authorization", `Bearer ${s54Token}`)
+      .send({
+        name: "S54 Invalid Extra Client",
+        extraContacts: [{ name: "Spouse", phone: "123" }],
+      });
+    assert(badClientRes.status === 400, "S54-09: Rejects invalid extraContacts phone with 400");
+
+    const createClientRes = await request(app)
+      .post("/api/clients")
+      .set("Authorization", `Bearer ${s54Token}`)
+      .send({
+        name: "S54 Valid Extra Client",
+        phone: "9876543210",
+        extraContacts: [
+          { name: "Spouse", phone: "9876500001" },
+          { name: "Secretary", phone: "+91 9876500002" },
+        ],
+      });
+    assert(createClientRes.status === 201, "S54-10: Create client with extraContacts returns 201");
+    assert(
+      Array.isArray(createClientRes.body.client?.extraContacts) &&
+        createClientRes.body.client.extraContacts.length === 2 &&
+        createClientRes.body.client.extraContacts[1].phone === "9876500002",
+      "S54-11: Client extraContacts normalized and persisted",
+    );
+
+    const clientId = createClientRes.body.client._id;
+    const patchClientRes = await request(app)
+      .patch(`/api/clients/${clientId}`)
+      .set("Authorization", `Bearer ${s54Token}`)
+      .send({
+        extraContacts: [{ name: "Partner", phone: "9988776655" }],
+      });
+    assert(patchClientRes.status === 200, "S54-12: PATCH client extraContacts returns 200");
+    assert(
+      patchClientRes.body.client?.extraContacts?.length === 1 &&
+        patchClientRes.body.client.extraContacts[0].name === "Partner",
+      "S54-13: Updated client extraContacts persisted",
+    );
+  }
+
 
   try {
     if (mongoose.connection.readyState === 1) {

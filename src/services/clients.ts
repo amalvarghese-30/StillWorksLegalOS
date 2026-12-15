@@ -24,12 +24,18 @@ export interface AssignedUser {
   initials?: string;
 }
 
+export interface ExtraContact {
+  name: string;
+  phone: string;
+}
+
 export interface ClientRecord {
   _id: string;
   type: "Individual" | "Corporate";
   tag: "Active" | "VIP" | "Corporate" | "Individual" | "Archived";
   name: string;
   phone: string;
+  extraContacts?: ExtraContact[];
   email: string;
   address: string;
   aadhar: string;
@@ -68,6 +74,7 @@ export interface CreateClientPayload {
   tag?: string;
   name: string;
   phone?: string;
+  extraContacts?: ExtraContact[];
   email?: string;
   address?: string;
   aadhar?: string;

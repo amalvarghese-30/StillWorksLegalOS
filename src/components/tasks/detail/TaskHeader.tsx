@@ -108,7 +108,7 @@ export function TaskHeader({
 
             {activeTask.agent && (
               <span className="rounded-pill bg-secondary/80 px-2.5 py-0.5 text-caption font-medium text-foreground border border-border">
-                Agent: {activeTask.agent}
+                Agent: {activeTask.agent}{activeTask.agentPhone ? ` (${activeTask.agentPhone})` : ""}
               </span>
             )}
           </div>

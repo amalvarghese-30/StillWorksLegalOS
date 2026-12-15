@@ -338,11 +338,59 @@ router.get("/:clientId/documents", requireResourceAccess("client", "clientId"), 
 // POST /api/clients — create (5-step wizard: step 1 always, rest optional)
 // ---------------------------------------------------------------------------
 
+function normalizeIndianPhoneDigits(raw: string): string {
+  let clean = raw.trim().replace(/\D/g, "");
+  if (clean.length === 12 && clean.startsWith("91")) {
+    clean = clean.slice(2);
+  } else if (clean.length === 11 && clean.startsWith("0")) {
+    clean = clean.slice(1);
+  }
+  return clean;
+}
+
+function validateAndSanitizeExtraContacts(
+  raw: unknown,
+): { valid: true; contacts: Array<{ name: string; phone: string }> } | { valid: false; field: string; message: string } {
+  if (raw === undefined || raw === null) {
+    return { valid: true, contacts: [] };
+  }
+  if (!Array.isArray(raw)) {
+    return { valid: false, field: "extraContacts", message: "extraContacts must be an array" };
+  }
+  if (raw.length > 20) {
+    return { valid: false, field: "extraContacts", message: "Maximum 20 extra contacts allowed" };
+  }
+
+  const contacts: Array<{ name: string; phone: string }> = [];
+  for (let i = 0; i < raw.length; i++) {
+    const entry = raw[i] as Record<string, unknown> | null;
+    if (!entry || typeof entry !== "object") {
+      return { valid: false, field: `extraContacts[${i}]`, message: "Invalid extra contact entry" };
+    }
+    const cleanName = sanitizeInputText(entry["name"], 100);
+    const rawPhone = typeof entry["phone"] === "string" ? entry["phone"].trim() : "";
+    if (!cleanName && !rawPhone) continue;
+    if (!cleanName) {
+      return { valid: false, field: `extraContacts[${i}].name`, message: "Contact name is required for extra phone number" };
+    }
+    if (!rawPhone) {
+      return { valid: false, field: `extraContacts[${i}].phone`, message: "Phone number is required for extra contact" };
+    }
+    const cleanPhone = normalizeIndianPhoneDigits(rawPhone);
+    if (cleanPhone.length !== 10) {
+      return { valid: false, field: `extraContacts[${i}].phone`, message: "Extra phone number must be 10 digits" };
+    }
+    contacts.push({ name: cleanName, phone: cleanPhone });
+  }
+  return { valid: true, contacts };
+}
+
 router.post("/", async (req: Request, res: Response) => {
   try {
     const {
       type = "Individual",
       tag = "Active",
+      extraContacts,
       name,
       phone,
       email,
@@ -448,6 +496,12 @@ router.post("/", async (req: Request, res: Response) => {
       };
     }
 
+    const extraContactsCheck = validateAndSanitizeExtraContacts(extraContacts);
+    if (!extraContactsCheck.valid) {
+      res.status(400).json({ field: extraContactsCheck.field, message: extraContactsCheck.message });
+      return;
+    }
+
     let parsedPromisedDate: Date | null = null;
     if (promisedCompletionDate !== undefined && promisedCompletionDate !== null && promisedCompletionDate !== "") {
       parsedPromisedDate = new Date(promisedCompletionDate);
@@ -471,6 +525,7 @@ router.post("/", async (req: Request, res: Response) => {
       tag,
       name: name.trim(),
       phone: phone ? phone.trim() : "",
+      extraContacts: extraContactsCheck.contacts,
       email: email ? email.trim() : "",
       address: address ? address.trim() : "",
       aadhar: aadhar ? aadhar.trim() : "",
@@ -529,7 +584,7 @@ router.patch("/:id", requireResourceAccess("client"), async (req: Request, res: 
     // Explicit whitelist — never spread req.body into DB updates.
     // _id, createdBy, createdAt, updatedAt are server-controlled.
     const ALLOWED_FIELDS = [
-      "name", "type", "tag", "phone", "email", "address",
+      "name", "type", "tag", "phone", "extraContacts", "email", "address",
       "aadhar", "pan", "notes", "assignedTo", "promisedCompletionDate",
       "kyc", "propertyDetails", "subClients",
     ] as const;
@@ -576,6 +631,15 @@ router.patch("/:id", requireResourceAccess("client"), async (req: Request, res: 
         res.status(400).json({ field: "pan", message: "Invalid PAN format (e.g. ABCDE1234F)" });
         return;
       }
+    }
+
+    if (updates["extraContacts"] !== undefined) {
+      const extraContactsCheck = validateAndSanitizeExtraContacts(updates["extraContacts"]);
+      if (!extraContactsCheck.valid) {
+        res.status(400).json({ field: extraContactsCheck.field, message: extraContactsCheck.message });
+        return;
+      }
+      updates["extraContacts"] = extraContactsCheck.contacts;
     }
 
     if (updates["subClients"] !== undefined) {

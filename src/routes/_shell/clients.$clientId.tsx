@@ -848,6 +848,11 @@ function ClientProfile() {
               <Phone size={13} /> {record.phone}
             </span>
           )}
+          {record.extraContacts?.map((ec, idx) => (
+            <span key={`${ec.name}-${ec.phone}-${idx}`} className="flex items-center gap-1">
+              <Phone size={13} /> {ec.name}: {ec.phone}
+            </span>
+          ))}
           {record.email && (
             <span className="flex items-center gap-1">
               <Mail size={13} /> {record.email}
@@ -886,6 +891,16 @@ function ClientProfile() {
                     { label: "Type", value: record.type },
                     { label: "Tag", value: record.tag },
                     { label: "Phone", value: record.phone || "—" },
+                    ...(record.extraContacts && record.extraContacts.length > 0
+                      ? [
+                          {
+                            label: "Extra Phone Numbers",
+                            value: record.extraContacts
+                              .map((ec) => `${ec.name}: ${ec.phone}`)
+                              .join(" · "),
+                          },
+                        ]
+                      : []),
                     { label: "Email", value: record.email || "—" },
                     { label: "Address", value: record.address || "—" },
                     {

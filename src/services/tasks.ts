@@ -45,10 +45,16 @@ export interface ChecklistTemplate {
   items: string[];
 }
 
+export interface AgentDirectoryEntry {
+  name: string;
+  phone?: string;
+}
+
 export interface TaskOptions {
   categories: string[];
   checklistTemplates: ChecklistTemplate[];
   agents: string[];
+  agentDirectory?: AgentDirectoryEntry[];
 }
 
 export interface StaffMember {
@@ -103,6 +109,7 @@ export interface TaskRecord {
   }>;
   callReminder?: CallReminder;
   agent?: string;
+  agentPhone?: string;
   isCall?: boolean;
   mainCategory?: string;
   subCategory?: string;
@@ -163,6 +170,7 @@ export interface CreateTaskPayload {
     completed?: boolean | undefined;
   } | undefined;
   agent?: string | undefined;
+  agentPhone?: string | undefined;
   isCall?: boolean | undefined;
   mainCategory?: string | undefined;
   subCategory?: string | undefined;

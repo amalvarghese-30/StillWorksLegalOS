@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useQueryClient } from "@tanstack/react-query";
+import { formatChecklistWithClientName, normalizeChecklistDisplayText } from "@/lib/taskFormatting";
 import { useSocketEvent } from "@/lib/socket";
 import {
   useTask,
@@ -148,6 +149,7 @@ function TaskDetailDialogInner({
   const { data: categoryTree = [] } = useCategoryTree();
   const { data: optionsData } = useTaskOptions();
   const predefinedAgents = optionsData?.agents ?? [];
+  const agentDirectory = optionsData?.agentDirectory ?? [];
 
   const allStaffMembers = useMemo(() => {
     const map = new Map<string, { _id: string; name: string; email?: string }>();
@@ -189,6 +191,17 @@ function TaskDetailDialogInner({
   const [assignedTo, setAssignedTo] = useState<string[]>(initialAssigned);
   const [caseId, setCaseId] = useState("");
   const [clientId, setClientId] = useState("");
+  const effectiveClientName = useMemo(() => {
+    const fromSelect = clients.find((c) => c._id === clientId)?.name;
+    if (fromSelect) return fromSelect;
+    if (activeTask.clientId && typeof activeTask.clientId === "object") {
+      return (activeTask.clientId as { name?: string }).name || "";
+    }
+    return "";
+  }, [clients, clientId, activeTask.clientId]);
+  const [agentSelect, setAgentSelect] = useState("");
+  const [agentCustom, setAgentCustom] = useState("");
+  const [agentPhone, setAgentPhone] = useState("");
 
   // Checklist state
   const [liveChecklist, setLiveChecklist] = useState<ChecklistItem[]>(activeTask.checklist ?? []);
@@ -321,6 +334,23 @@ function TaskDetailDialogInner({
           : activeTask.clientId || "";
       setClientId(initialClientId || "");
 
+      const existingAgent = activeTask.agent || "";
+      if (!existingAgent) {
+        setAgentSelect("");
+        setAgentCustom("");
+        setAgentPhone("");
+      } else if (predefinedAgents.some((a) => a.toLowerCase() === existingAgent.toLowerCase())) {
+        const matched = predefinedAgents.find((a) => a.toLowerCase() === existingAgent.toLowerCase()) || existingAgent;
+        setAgentSelect(matched);
+        setAgentCustom("");
+        const dirEntry = agentDirectory.find((d) => d.name.toLowerCase() === matched.toLowerCase());
+        setAgentPhone(activeTask.agentPhone || dirEntry?.phone || "");
+      } else {
+        setAgentSelect("__other__");
+        setAgentCustom(existingAgent);
+        setAgentPhone(activeTask.agentPhone || "");
+      }
+
       setLiveChecklist(activeTask.checklist ?? []);
       setCallCompleted(
         Boolean(activeTask.callReminder?.completed || activeTask.status === "completed"),
@@ -440,6 +470,10 @@ function TaskDetailDialogInner({
       const finalAssigned =
         validAssigned.length > 0 ? validAssigned : origAssigned.length === 0 ? [] : origAssigned;
 
+      const finalAgent =
+        agentSelect === "__other__" ? agentCustom.trim() : agentSelect.trim();
+      const finalAgentPhone = finalAgent ? agentPhone.trim() : "";
+
       const payload: Partial<CreateTaskPayload> = {
         title: title.trim(),
         description: description.trim(),
@@ -452,6 +486,8 @@ function TaskDetailDialogInner({
         priority,
         caseId: caseId.trim() ? caseId.trim() : null,
         clientId: clientId.trim() ? clientId.trim() : null,
+        agent: finalAgent,
+        agentPhone: finalAgentPhone,
         deadline: combinedDeadline,
         assignedTo: finalAssigned,
       };
@@ -463,6 +499,7 @@ function TaskDetailDialogInner({
 
       queryClient.invalidateQueries({ queryKey: taskKeys.detail(activeTask._id) });
       queryClient.invalidateQueries({ queryKey: taskKeys.all });
+      queryClient.invalidateQueries({ queryKey: taskKeys.options() });
       toast.success("Task details saved successfully!");
     } catch (err) {
       console.error("Failed to save task details:", err);
@@ -512,8 +549,9 @@ function TaskDetailDialogInner({
   };
 
   const handleAddChecklistStep = async () => {
-    const trimmed = newChecklistText.trim();
-    if (!trimmed) return;
+    const raw = newChecklistText.trim();
+    if (!raw) return;
+    const trimmed = formatChecklistWithClientName(raw, effectiveClientName);
     setNewChecklistText("");
 
     const tempItem: ChecklistItem = {
@@ -740,8 +778,9 @@ function TaskDetailDialogInner({
 
   const handleAddSubItem = async (item: ChecklistItem, itemIdx: number) => {
     const itemId = item._id || item.id || String(itemIdx);
-    const text = (newSubItemText[itemId] || "").trim();
-    if (!text) return;
+    const rawText = (newSubItemText[itemId] || "").trim();
+    if (!rawText) return;
+    const text = formatChecklistWithClientName(rawText, effectiveClientName);
 
     const tempSub: ChecklistSubItem = { id: `temp-${Date.now()}`, text, done: false };
     setLiveChecklist((prev) =>
@@ -1159,6 +1198,70 @@ function TaskDetailDialogInner({
                   </div>
                 </div>
 
+                {/* Broker / Agent */}
+                <div className="space-y-2 pt-2 border-t border-border/50">
+                  <Label
+                    htmlFor="edit-task-agent-select"
+                    className="text-xs font-semibold text-foreground"
+                  >
+                    Broker / Agent (Optional)
+                  </Label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <select
+                      id="edit-task-agent-select"
+                      value={agentSelect}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setAgentSelect(val);
+                        if (!val) {
+                          setAgentCustom("");
+                          setAgentPhone("");
+                        } else if (val === "__other__") {
+                          setAgentPhone("");
+                        } else {
+                          const match = agentDirectory.find(
+                            (entry) => entry.name.toLowerCase() === val.toLowerCase(),
+                          );
+                          setAgentPhone(match?.phone ?? "");
+                        }
+                      }}
+                      className="h-10 w-full rounded-lg border border-border bg-background px-3 text-xs text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+                    >
+                      <option value="">None (Direct client / internal)</option>
+                      {predefinedAgents.map((ag) => {
+                        const entry = agentDirectory.find(
+                          (item) => item.name.toLowerCase() === ag.toLowerCase(),
+                        );
+                        return (
+                          <option key={ag} value={ag}>
+                            {entry?.phone ? `${ag} (${entry.phone})` : ag}
+                          </option>
+                        );
+                      })}
+                      <option value="__other__">+ Add new broker / agent...</option>
+                    </select>
+
+                    {(agentSelect || agentSelect === "__other__") && (
+                      <Input
+                        value={agentPhone}
+                        onChange={(e) => setAgentPhone(e.target.value)}
+                        placeholder="Agent / Broker phone number"
+                        className="h-10 rounded-lg text-xs"
+                        maxLength={50}
+                      />
+                    )}
+                  </div>
+                  {agentSelect === "__other__" && (
+                    <Input
+                      value={agentCustom}
+                      onChange={(e) => setAgentCustom(e.target.value)}
+                      placeholder="Enter new agent / broker name (saved to dropdown for future use)..."
+                      className="h-10 rounded-lg text-xs"
+                      maxLength={100}
+                    />
+                  )}
+                </div>
+
                 {/* Call Task Card if applicable */}
                 {Boolean(activeTask.isCall || activeTask.callReminder) && (
                   <TaskCallReminderCard
@@ -1330,16 +1433,16 @@ function TaskDetailDialogInner({
                                 <span
                                   onClick={() => {
                                     setEditingIndex(idx);
-                                    setEditingText(item.text);
+                                    setEditingText(normalizeChecklistDisplayText(item.text, effectiveClientName));
                                   }}
                                   className={`text-xs font-medium cursor-pointer flex-1 truncate hover:text-primary transition-colors ${
                                     item.done
                                       ? "line-through text-muted-foreground"
                                       : "text-foreground"
                                   }`}
-                                  title="Click to edit step"
+                                  title={`${normalizeChecklistDisplayText(item.text, effectiveClientName)} (Click to edit step)`}
                                 >
-                                  {item.text}
+                                  {normalizeChecklistDisplayText(item.text, effectiveClientName)}
                                 </span>
                               )}
                             </div>
@@ -1470,16 +1573,16 @@ function TaskDetailDialogInner({
                                           <span
                                             onClick={() => {
                                               setEditingSubKey(subKey);
-                                              setEditingSubText(sub.text);
+                                              setEditingSubText(normalizeChecklistDisplayText(sub.text, effectiveClientName));
                                             }}
                                             className={`truncate text-xs cursor-pointer select-none hover:text-primary transition-colors flex-1 ${
                                               sub.done
                                                 ? "line-through text-muted-foreground"
                                                 : "text-foreground/90"
                                             }`}
-                                            title="Click to edit subtask"
+                                            title={`${normalizeChecklistDisplayText(sub.text, effectiveClientName)} (Click to edit subtask)`}
                                           >
-                                            {sub.text}
+                                            {normalizeChecklistDisplayText(sub.text, effectiveClientName)}
                                           </span>
                                         )}
                                       </div>

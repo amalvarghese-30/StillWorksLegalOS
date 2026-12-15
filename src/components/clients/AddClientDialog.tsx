@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect } from "react";
+import { formatChecklistWithClientName } from "@/lib/taskFormatting";
 import {
   X,
   Plus,
@@ -175,6 +176,8 @@ interface FormErrors {
 
 export function AddClientDialog({ open, onClose }: AddClientDialogProps) {
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
+  const [extraContacts, setExtraContacts] = useState<Array<{ name: string; phone: string }>>([]);
+  const [extraContactErrors, setExtraContactErrors] = useState<{ [idx: number]: { name?: string; phone?: string } }>({});
   const [subClients, setSubClients] = useState<SubClientEntry[]>([]);
   const [showProperty, setShowProperty] = useState(false);
   const [showSubClient, setShowSubClient] = useState(false);
@@ -410,7 +413,7 @@ export function AddClientDialog({ open, onClose }: AddClientDialogProps) {
   const addChecklistItemToTask = (taskIndex: number) => {
     const rawText = (subtaskInput[taskIndex] || "").trim();
     if (!rawText) return;
-    const text = formatWithClientName(rawText, form.name);
+    const text = formatChecklistWithClientName(rawText, form.name);
     setInitialTasks((prev) =>
       prev.map((t, i) => {
         if (i !== taskIndex) return t;
@@ -427,7 +430,7 @@ export function AddClientDialog({ open, onClose }: AddClientDialogProps) {
   };
 
   const addSubCategoryToTaskChecklist = (taskIndex: number, scName: string) => {
-    const text = formatWithClientName(scName, form.name);
+    const text = formatChecklistWithClientName(scName, form.name);
     setInitialTasks((prev) =>
       prev.map((t, i) => {
         if (i !== taskIndex) return t;
@@ -452,7 +455,7 @@ export function AddClientDialog({ open, onClose }: AddClientDialogProps) {
         if (i !== taskIndex) return t;
         const existingTexts = new Set(t.checklist.map((item) => item.text.toLowerCase()));
         const toAdd: ChecklistItem[] = availableSubCategories
-          .map((sc) => formatWithClientName(sc.name, form.name))
+          .map((sc) => formatChecklistWithClientName(sc.name, form.name))
           .filter((formatted) => !existingTexts.has(formatted.toLowerCase()))
           .map((formatted, idx) => ({
             id: `task_${taskIndex}_cl_${Date.now()}_${t.checklist.length + idx}`,
@@ -810,6 +813,8 @@ export function AddClientDialog({ open, onClose }: AddClientDialogProps) {
         setCreatedClientId(null);
         setForm(EMPTY_FORM);
         setSubClients([]);
+        setExtraContacts([]);
+        setExtraContactErrors({});
         setCreateInitialCase(false);
         setCaseForm(EMPTY_CASE_FORM);
         setParties([]);
@@ -851,6 +856,31 @@ export function AddClientDialog({ open, onClose }: AddClientDialogProps) {
       const panCheck = validatePan(form.pan);
       if (!panCheck.valid) errors.pan = panCheck.error ?? "Invalid PAN format";
     }
+
+    // Extra contacts validation
+    const ecErrors: { [idx: number]: { name?: string; phone?: string } } = {};
+    let hasEcErrors = false;
+    const activeExtraContacts = extraContacts.filter((ec) => ec.name.trim() || ec.phone.trim());
+    extraContacts.forEach((ec, idx) => {
+      if (!ec.name.trim() && !ec.phone.trim()) return;
+      const itemErr: { name?: string; phone?: string } = {};
+      if (!ec.name.trim()) {
+        itemErr.name = "Contact name is required";
+        hasEcErrors = true;
+      }
+      if (!ec.phone.trim()) {
+        itemErr.phone = "Phone number is required";
+        hasEcErrors = true;
+      } else {
+        const pCheck = validatePhone(ec.phone);
+        if (!pCheck.valid) {
+          itemErr.phone = pCheck.error ?? "Invalid phone number";
+          hasEcErrors = true;
+        }
+      }
+      if (Object.keys(itemErr).length > 0) ecErrors[idx] = itemErr;
+    });
+    setExtraContactErrors(ecErrors);
 
     // Sub-client validation
     const scErrors: { [idx: number]: { name?: string; relationship?: string; phone?: string; email?: string } } = {};
@@ -909,7 +939,7 @@ export function AddClientDialog({ open, onClose }: AddClientDialogProps) {
       errors.caseTitle = "Matter / Case title is required when initial case is enabled";
     }
 
-    if (Object.keys(errors).length > 0 || hasScErrors) {
+    if (Object.keys(errors).length > 0 || hasScErrors || hasEcErrors) {
       setFieldErrors(errors);
       setSubClientErrors(scErrors);
       setGeneralError("Please fix the errors in the form before saving.");
@@ -923,6 +953,12 @@ export function AddClientDialog({ open, onClose }: AddClientDialogProps) {
       tag: form.tag,
       name: form.name.trim(),
       ...(form.phone && { phone: form.phone.trim() }),
+      ...(activeExtraContacts.length > 0 && {
+        extraContacts: activeExtraContacts.map((ec) => ({
+          name: ec.name.trim(),
+          phone: ec.phone.trim(),
+        })),
+      }),
       ...(form.email && { email: form.email.trim() }),
       ...(form.address && { address: form.address.trim() }),
       ...(form.aadhar && { aadhar: form.aadhar.trim() }),
@@ -1108,6 +1144,8 @@ export function AddClientDialog({ open, onClose }: AddClientDialogProps) {
         setCreatedClientId(null);
         setForm(EMPTY_FORM);
         setSubClients([]);
+        setExtraContacts([]);
+        setExtraContactErrors({});
         setShowProperty(false);
         setShowSubClient(false);
         setCreateInitialCase(false);
@@ -1253,6 +1291,97 @@ export function AddClientDialog({ open, onClose }: AddClientDialogProps) {
               />
               {fieldErrors.email && (
                 <p className="text-caption text-destructive font-medium">{fieldErrors.email}</p>
+              )}
+            </div>
+
+            <div className="space-y-2 sm:col-span-2 rounded-lg border border-border/70 bg-muted/20 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <Label className="text-helper font-medium">
+                  Extra Phone Numbers (Optional)
+                </Label>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-7 text-xs gap-1"
+                  onClick={() =>
+                    setExtraContacts((prev) => [...prev, { name: "", phone: "" }])
+                  }
+                >
+                  <Plus size={12} /> Add Extra Phone
+                </Button>
+              </div>
+              {extraContacts.length === 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  Add alternate contact numbers (e.g. spouse, secretary, authorized person) with contact name.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {extraContacts.map((ec, idx) => (
+                    <div key={idx} className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2 items-start">
+                      <div>
+                        <Input
+                          value={ec.name}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setExtraContacts((prev) =>
+                              prev.map((item, i) => (i === idx ? { ...item, name: val } : item)),
+                            );
+                            if (extraContactErrors[idx]?.name) {
+                              setExtraContactErrors((prev) => {
+                                const next = { ...prev };
+                                if (next[idx]) delete next[idx].name;
+                                return next;
+                              });
+                            }
+                          }}
+                          placeholder="Contact name (e.g. Spouse / Office)"
+                          className={`h-10 rounded-md ${extraContactErrors[idx]?.name ? "border-destructive" : ""}`}
+                          maxLength={100}
+                        />
+                        {extraContactErrors[idx]?.name && (
+                          <p className="text-caption text-destructive mt-0.5">{extraContactErrors[idx].name}</p>
+                        )}
+                      </div>
+                      <div>
+                        <Input
+                          value={ec.phone}
+                          onChange={(e) => {
+                            const val = sanitizePhone(e.target.value);
+                            setExtraContacts((prev) =>
+                              prev.map((item, i) => (i === idx ? { ...item, phone: val } : item)),
+                            );
+                            if (extraContactErrors[idx]?.phone) {
+                              setExtraContactErrors((prev) => {
+                                const next = { ...prev };
+                                if (next[idx]) delete next[idx].phone;
+                                return next;
+                              });
+                            }
+                          }}
+                          placeholder="10-digit mobile number"
+                          className={`h-10 rounded-md ${extraContactErrors[idx]?.phone ? "border-destructive" : ""}`}
+                        />
+                        {extraContactErrors[idx]?.phone && (
+                          <p className="text-caption text-destructive mt-0.5">{extraContactErrors[idx].phone}</p>
+                        )}
+                      </div>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-10 w-10 text-muted-foreground hover:text-destructive"
+                        onClick={() => {
+                          setExtraContacts((prev) => prev.filter((_, i) => i !== idx));
+                          setExtraContactErrors({});
+                        }}
+                        title="Remove extra phone"
+                      >
+                        <Trash2 size={14} />
+                      </Button>
+                    </div>
+                  ))}
+                </div>
               )}
             </div>
 

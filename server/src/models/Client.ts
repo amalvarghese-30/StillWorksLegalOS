@@ -30,11 +30,17 @@ export interface ClientVisit {
   createdAt?: Date;
 }
 
+export interface ExtraContact {
+  name: string;
+  phone: string;
+}
+
 export interface IClient extends Document {
   type: ClientType;
   tag: ClientTag;
   name: string;
   phone: string;
+  extraContacts?: ExtraContact[];
   email: string;
   address: string;
   aadhar: string;            // Aadhar Card Number
@@ -101,6 +107,18 @@ const ClientSchema = new Schema<IClient>(
     },
     name: { type: String, required: true, trim: true, index: true },
     phone: { type: String, default: "", index: true },
+    extraContacts: {
+      type: [
+        new Schema<ExtraContact>(
+          {
+            name: { type: String, required: true, trim: true },
+            phone: { type: String, required: true, trim: true },
+          },
+          { _id: false },
+        ),
+      ],
+      default: [],
+    },
     email: { type: String, default: "", lowercase: true, trim: true, index: true },
     address: { type: String, default: "" },
     aadhar: { type: String, default: "", index: true },

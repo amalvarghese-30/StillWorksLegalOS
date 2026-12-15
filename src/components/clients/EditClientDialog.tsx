@@ -75,6 +75,12 @@ export function EditClientDialog({ open, onClose, record }: EditClientDialogProp
   );
   const [name, setName] = useState(record.name || "");
   const [phone, setPhone] = useState(record.phone || "");
+  const [extraContacts, setExtraContacts] = useState<Array<{ name: string; phone: string }>>(
+    (record.extraContacts || []).map((ec) => ({ name: ec.name || "", phone: ec.phone || "" })),
+  );
+  const [extraContactErrors, setExtraContactErrors] = useState<{
+    [idx: number]: { name?: string; phone?: string };
+  }>({});
   const [email, setEmail] = useState(record.email || "");
   const [address, setAddress] = useState(record.address || "");
   const [aadhar, setAadhar] = useState(record.aadhar || "");
@@ -110,6 +116,10 @@ export function EditClientDialog({ open, onClose, record }: EditClientDialogProp
       setKyc(record.kyc || "Pending");
       setName(record.name || "");
       setPhone(record.phone || "");
+      setExtraContacts(
+        (record.extraContacts || []).map((ec) => ({ name: ec.name || "", phone: ec.phone || "" })),
+      );
+      setExtraContactErrors({});
       setEmail(record.email || "");
       setAddress(record.address || "");
       setAadhar(record.aadhar || "");
@@ -219,6 +229,30 @@ export function EditClientDialog({ open, onClose, record }: EditClientDialogProp
       if (!panCheck.valid) errors.pan = panCheck.error ?? "Invalid PAN format";
     }
 
+    // Extra contacts validation
+    const ecErrors: { [idx: number]: { name?: string; phone?: string } } = {};
+    let hasEcErrors = false;
+    extraContacts.forEach((ec, idx) => {
+      if (!ec.name.trim() && !ec.phone.trim()) return;
+      const itemErr: { name?: string; phone?: string } = {};
+      if (!ec.name.trim()) {
+        itemErr.name = "Contact name is required";
+        hasEcErrors = true;
+      }
+      if (!ec.phone.trim()) {
+        itemErr.phone = "Phone number is required";
+        hasEcErrors = true;
+      } else {
+        const pCheck = validatePhone(ec.phone);
+        if (!pCheck.valid) {
+          itemErr.phone = pCheck.error ?? "Invalid phone number";
+          hasEcErrors = true;
+        }
+      }
+      if (Object.keys(itemErr).length > 0) ecErrors[idx] = itemErr;
+    });
+    setExtraContactErrors(ecErrors);
+
     // Sub-client validation
     const scErrors: { [idx: number]: { name?: string; relationship?: string; phone?: string; email?: string } } = {};
     let hasScErrors = false;
@@ -261,7 +295,7 @@ export function EditClientDialog({ open, onClose, record }: EditClientDialogProp
       }
     });
 
-    if (Object.keys(errors).length > 0 || hasScErrors) {
+    if (Object.keys(errors).length > 0 || hasScErrors || hasEcErrors) {
       setFieldErrors(errors);
       setSubClientErrors(scErrors);
       setErrorMsg("Please fix the errors in the form before saving.");
@@ -285,6 +319,9 @@ export function EditClientDialog({ open, onClose, record }: EditClientDialogProp
         kyc,
         name: name.trim(),
         phone: phone.trim(),
+        extraContacts: extraContacts
+          .filter((ec) => ec.name.trim() && ec.phone.trim())
+          .map((ec) => ({ name: ec.name.trim(), phone: ec.phone.trim() })),
         email: email.trim(),
         address: address.trim(),
         aadhar: aadhar.trim(),
@@ -487,6 +524,98 @@ export function EditClientDialog({ open, onClose, record }: EditClientDialogProp
                   <p className="text-caption text-destructive font-medium">{fieldErrors.email}</p>
                 )}
               </div>
+            </div>
+
+            <div className="space-y-2 rounded-lg border border-border/70 bg-muted/20 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <Label className="text-helper font-medium flex items-center gap-1.5">
+                  <Phone size={13} className="text-muted-foreground" />
+                  Extra Phone Numbers (Optional)
+                </Label>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-7 text-xs gap-1"
+                  onClick={() =>
+                    setExtraContacts((prev) => [...prev, { name: "", phone: "" }])
+                  }
+                >
+                  <Plus size={12} /> Add Extra Phone
+                </Button>
+              </div>
+              {extraContacts.length === 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  Add alternate contact numbers along with contact name.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {extraContacts.map((ec, idx) => (
+                    <div key={idx} className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2 items-start">
+                      <div>
+                        <Input
+                          value={ec.name}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setExtraContacts((prev) =>
+                              prev.map((item, i) => (i === idx ? { ...item, name: val } : item)),
+                            );
+                            if (extraContactErrors[idx]?.name) {
+                              setExtraContactErrors((prev) => {
+                                const next = { ...prev };
+                                if (next[idx]) delete next[idx].name;
+                                return next;
+                              });
+                            }
+                          }}
+                          placeholder="Contact name (e.g. Spouse / Office)"
+                          className={`h-10 rounded-md ${extraContactErrors[idx]?.name ? "border-destructive" : ""}`}
+                          maxLength={100}
+                        />
+                        {extraContactErrors[idx]?.name && (
+                          <p className="text-caption text-destructive mt-0.5">{extraContactErrors[idx].name}</p>
+                        )}
+                      </div>
+                      <div>
+                        <Input
+                          value={ec.phone}
+                          onChange={(e) => {
+                            const val = sanitizePhone(e.target.value);
+                            setExtraContacts((prev) =>
+                              prev.map((item, i) => (i === idx ? { ...item, phone: val } : item)),
+                            );
+                            if (extraContactErrors[idx]?.phone) {
+                              setExtraContactErrors((prev) => {
+                                const next = { ...prev };
+                                if (next[idx]) delete next[idx].phone;
+                                return next;
+                              });
+                            }
+                          }}
+                          placeholder="10-digit mobile number"
+                          className={`h-10 rounded-md ${extraContactErrors[idx]?.phone ? "border-destructive" : ""}`}
+                        />
+                        {extraContactErrors[idx]?.phone && (
+                          <p className="text-caption text-destructive mt-0.5">{extraContactErrors[idx].phone}</p>
+                        )}
+                      </div>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-10 w-10 text-muted-foreground hover:text-destructive"
+                        onClick={() => {
+                          setExtraContacts((prev) => prev.filter((_, i) => i !== idx));
+                          setExtraContactErrors({});
+                        }}
+                        title="Remove extra phone"
+                      >
+                        <Trash2 size={14} />
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="space-y-1.5">

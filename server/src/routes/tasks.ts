@@ -273,6 +273,7 @@ function validateTaskInput(data: {
   priority?: unknown;
   status?: unknown;
   agent?: unknown;
+  agentPhone?: unknown;
   checklist?: unknown;
   callReminder?: unknown;
 }, isCreate = false): { valid: boolean; error?: string } {
@@ -314,6 +315,15 @@ function validateTaskInput(data: {
     }
     if (data.agent.trim().length > 100) {
       return { valid: false, error: "Broker / Agent name cannot exceed 100 characters" };
+    }
+  }
+
+  if (data.agentPhone !== undefined && data.agentPhone !== null) {
+    if (typeof data.agentPhone !== "string") {
+      return { valid: false, error: "Broker / Agent phone number must be a string" };
+    }
+    if (data.agentPhone.trim().length > 50) {
+      return { valid: false, error: "Broker / Agent phone number cannot exceed 50 characters" };
     }
   }
 
@@ -686,6 +696,7 @@ router.get("/options", async (_req: Request, res: Response) => {
       categories: options.categories,
       checklistTemplates: options.checklistTemplates,
       agents: options.agents,
+      agentDirectory: options.agentDirectory ?? [],
       staff: staff.map((u) => ({ _id: (u as any)._id.toString(), name: u.name })),
     });
   } catch (err) {
@@ -962,6 +973,47 @@ router.get("/:id/audit-logs", requireResourceAccess("task"), async (req: Request
   }
 });
 
+async function persistAgentOption(
+  name: string,
+  phone: string,
+  userId: string,
+): Promise<void> {
+  const cleanName = sanitizeInputText(name, 100);
+  if (!cleanName) return;
+  const cleanPhone = sanitizeInputText(phone, 50);
+
+  try {
+    const options = await AppSettings.getTaskOptions();
+    const directory = [...(options.agentDirectory ?? [])];
+    const idx = directory.findIndex(
+      (entry) => entry.name.trim().toLowerCase() === cleanName.toLowerCase(),
+    );
+
+    if (idx >= 0) {
+      const existing = directory[idx];
+      const nextPhone = cleanPhone || existing.phone || "";
+      if (existing.name === cleanName && (existing.phone ?? "") === nextPhone) {
+        return;
+      }
+      directory[idx] = { name: cleanName, phone: nextPhone };
+    } else {
+      directory.push({ name: cleanName, phone: cleanPhone });
+    }
+
+    directory.sort((a, b) => a.name.localeCompare(b.name));
+    await AppSettings.setTaskOptions(
+      {
+        ...options,
+        agents: directory.map((a) => a.name),
+        agentDirectory: directory,
+      },
+      userId,
+    );
+  } catch (err) {
+    console.warn("[tasks] Failed to persist agent option:", err);
+  }
+}
+
 // ---------------------------------------------------------------------------
 // POST /api/tasks — create
 // ---------------------------------------------------------------------------
@@ -980,6 +1032,7 @@ router.post("/", async (req: Request, res: Response) => {
       checklist,
       callReminder,
       agent,
+      agentPhone,
       isCall,
     } = req.body;
 
@@ -1107,6 +1160,7 @@ router.post("/", async (req: Request, res: Response) => {
 
     const finalAssignedTo: Types.ObjectId | null = finalAssignedUsers.length > 0 ? finalAssignedUsers[0] : null;
     const cleanAgent = sanitizeInputText(agent, 100);
+    const cleanAgentPhone = sanitizeInputText(agentPhone, 50);
 
     // Initial note / remark / important message
     const initialNoteText = typeof req.body.remark === "string" ? req.body.remark.trim() : (typeof req.body.note === "string" ? req.body.note.trim() : "");
@@ -1240,10 +1294,15 @@ router.post("/", async (req: Request, res: Response) => {
       assignmentHistory: initialAssignmentHistory,
       callReminder: parsedCallReminder,
       agent: cleanAgent,
+      agentPhone: cleanAgentPhone,
       isCall: Boolean(isCall),
       createdBy: req.userId,
       updatedBy: req.userId,
     });
+
+    if (cleanAgent) {
+      await persistAgentOption(cleanAgent, cleanAgentPhone, req.userId!);
+    }
 
     // Attach only the prevalidated documents using a compare-and-set filter so
     // a concurrent reassignment cannot silently move an unrelated file.
@@ -1405,6 +1464,7 @@ async function handleUpdateTask(req: Request, res: Response) {
       "caseId",
       "clientId",
       "agent",
+      "agentPhone",
       "isCall",
       "checklist",
       "localPath",
@@ -1462,6 +1522,9 @@ async function handleUpdateTask(req: Request, res: Response) {
     }
     if (updates["agent"] !== undefined) {
       updates["agent"] = sanitizeInputText(updates["agent"], 100);
+    }
+    if (updates["agentPhone"] !== undefined) {
+      updates["agentPhone"] = sanitizeInputText(updates["agentPhone"], 50);
     }
     if (updates["localPath"] !== undefined) {
       updates["localPath"] = typeof updates["localPath"] === "string" ? updates["localPath"].trim() : "";
@@ -1791,6 +1854,20 @@ async function handleUpdateTask(req: Request, res: Response) {
     const updateDoc: any = { $set: updates };
     if (pushOps && Object.keys(pushOps).length > 0) {
       updateDoc.$push = pushOps;
+    }
+
+    if (updates["agent"] !== undefined || updates["agentPhone"] !== undefined) {
+      const effectiveAgent =
+        updates["agent"] !== undefined
+          ? String(updates["agent"] ?? "")
+          : String(originalTask.agent ?? "");
+      const effectiveAgentPhone =
+        updates["agentPhone"] !== undefined
+          ? String(updates["agentPhone"] ?? "")
+          : String((originalTask as any).agentPhone ?? "");
+      if (effectiveAgent.trim()) {
+        await persistAgentOption(effectiveAgent, effectiveAgentPhone, req.userId!);
+      }
     }
 
     let task;
