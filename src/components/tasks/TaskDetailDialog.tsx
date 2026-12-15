@@ -499,7 +499,7 @@ function TaskDetailDialogInner({
 
       queryClient.invalidateQueries({ queryKey: taskKeys.detail(activeTask._id) });
       queryClient.invalidateQueries({ queryKey: taskKeys.all });
-      queryClient.invalidateQueries({ queryKey: taskKeys.options() });
+      queryClient.invalidateQueries({ queryKey: taskKeys.options });
       toast.success("Task details saved successfully!");
     } catch (err) {
       console.error("Failed to save task details:", err);
