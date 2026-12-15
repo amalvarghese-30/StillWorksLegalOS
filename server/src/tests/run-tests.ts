@@ -8561,6 +8561,29 @@ const { NotificationService } = await import("../services/notifications.js");
         patchClientRes.body.client.extraContacts[0].name === "Partner",
       "S54-13: Updated client extraContacts persisted",
     );
+
+    const clientTaskRes = await request(app)
+      .post("/api/tasks")
+      .set("Authorization", `Bearer ${s54Token}`)
+      .send({
+        title: "S54 Client Daily Activity Task",
+        clientId,
+      });
+    assert(clientTaskRes.status === 201, "S54-14: Create task linked to client returns 201");
+
+    const clientDetailRes = await request(app)
+      .get(`/api/admin/reports/client-detail/${clientId}`)
+      .set("Authorization", `Bearer ${s54Token}`);
+    assert(clientDetailRes.status === 200, "S54-15: GET client-detail returns 200");
+    assert(
+      Array.isArray(clientDetailRes.body.dailyActivity) &&
+        clientDetailRes.body.dailyActivity.length >= 1 &&
+        clientDetailRes.body.dailyActivity[0].label === "Today" &&
+        clientDetailRes.body.dailyActivity[0].events.some((ev: any) =>
+          String(ev.title).includes("S54 Client Daily Activity Task"),
+        ),
+      "S54-16: client-detail dailyActivity includes Today group with task activity",
+    );
   }
 
 

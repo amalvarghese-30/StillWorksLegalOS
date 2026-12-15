@@ -3888,6 +3888,8 @@ function ClientDetailReportView({
   const [drilldownTitle, setDrilldownTitle] = useState("");
   const [drilldownSubtitle, setDrilldownSubtitle] = useState("");
   const [selectedVisit, setSelectedVisit] = useState<any | null>(null);
+  const [activityDateFilter, setActivityDateFilter] = useState<"all" | "today" | "yesterday" | "7d">("all");
+  const [activityTypeFilter, setActivityTypeFilter] = useState<string>("all");
   const navigate = useNavigate();
 
   const rawClientVisits = useMemo(() => data?.client?.visits || [], [data?.client?.visits]);
@@ -3923,6 +3925,32 @@ function ClientDetailReportView({
     },
   });
 
+  const dailyActivity = data?.dailyActivity ?? [];
+  const filteredDailyActivity = useMemo(() => {
+    const now = new Date();
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const sevenDaysAgo = todayStart - 6 * 24 * 60 * 60 * 1000;
+
+    return dailyActivity
+      .filter((day) => {
+        if (activityDateFilter === "today") return day.label === "Today";
+        if (activityDateFilter === "yesterday") return day.label === "Yesterday";
+        if (activityDateFilter === "7d") {
+          const t = new Date(`${day.date}T00:00:00`).getTime();
+          return !isNaN(t) && t >= sevenDaysAgo;
+        }
+        return true;
+      })
+      .map((day) => {
+        const filteredEvents =
+          activityTypeFilter === "all"
+            ? day.events
+            : day.events.filter((ev) => ev.type === activityTypeFilter);
+        return { ...day, events: filteredEvents, count: filteredEvents.length };
+      })
+      .filter((day) => day.events.length > 0);
+  }, [dailyActivity, activityDateFilter, activityTypeFilter]);
+
   if (isLoading) {
     return (
       <div className="flex items-center justify-center py-20">
@@ -3946,7 +3974,7 @@ function ClientDetailReportView({
     );
   }
 
-  const { client, metrics, cases = [], tasks = [], documents = [], auditLogs = [] } = data;
+  const { client, metrics, cases = [], tasks = [], documents = [] } = data;
 
   const handleRecordVisit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -4413,6 +4441,157 @@ function ClientDetailReportView({
               ))}
             </div>
           </>
+        )}
+      </div>
+
+      {/* Daily Activity Log (Date-by-Date Record Since Client Creation) */}
+      <div className="rounded-xl border border-border bg-card overflow-hidden">
+        <div className="p-4 border-b border-border bg-muted/30 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
+              <Clock size={16} className="text-primary" />
+              <span>
+                Daily Activity ({filteredDailyActivity.reduce((sum, d) => sum + d.count, 0)})
+              </span>
+            </h3>
+            <p className="text-[11px] text-muted-foreground mt-0.5">
+              Date-by-date record of every action performed across this client, cases, tasks, remarks, visits, and documents.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 no-print">
+            <select
+              value={activityDateFilter}
+              onChange={(e) => setActivityDateFilter(e.target.value as any)}
+              className="h-8 rounded-md border border-border bg-background px-2.5 text-xs text-foreground"
+              aria-label="Filter daily activity by date"
+            >
+              <option value="all">All Dates</option>
+              <option value="today">Today</option>
+              <option value="yesterday">Yesterday</option>
+              <option value="7d">Last 7 Days</option>
+            </select>
+            <select
+              value={activityTypeFilter}
+              onChange={(e) => setActivityTypeFilter(e.target.value)}
+              className="h-8 rounded-md border border-border bg-background px-2.5 text-xs text-foreground"
+              aria-label="Filter daily activity by type"
+            >
+              <option value="all">All Activity Types</option>
+              <option value="task">Tasks</option>
+              <option value="case">Cases</option>
+              <option value="remark">Notes / Remarks</option>
+              <option value="visit">Office Visits</option>
+              <option value="document">Documents</option>
+              <option value="client">Client Updates</option>
+            </select>
+          </div>
+        </div>
+
+        {filteredDailyActivity.length === 0 ? (
+          <div className="p-6 text-center text-xs text-muted-foreground">
+            No daily activity recorded for the selected filter.
+          </div>
+        ) : (
+          <div className="divide-y divide-border/70">
+            {filteredDailyActivity.map((day) => (
+              <div key={day.date} className="p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="inline-flex items-center rounded-md bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">
+                      {day.label}
+                    </span>
+                    {(day.label === "Today" || day.label === "Yesterday") && (
+                      <span className="text-[11px] text-muted-foreground font-mono">
+                        {day.date}
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-[11px] font-medium text-muted-foreground">
+                    {day.count} {day.count === 1 ? "action" : "actions"}
+                  </span>
+                </div>
+
+                <div className="space-y-2 pl-2 border-l-2 border-border/80">
+                  {day.events.map((ev) => {
+                    const isCompleted = ev.action.toLowerCase().includes("completed") || ev.action.toLowerCase().includes("approved");
+                    const isWarning = ev.action.toLowerCase().includes("rejected") || ev.action.toLowerCase().includes("changes") || ev.action.toLowerCase().includes("delete");
+                    const badgeClass = isCompleted
+                      ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20"
+                      : isWarning
+                      ? "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20"
+                      : "bg-muted text-foreground border-border";
+
+                    const timeStr = (() => {
+                      try {
+                        return new Date(ev.timestamp).toLocaleTimeString("en-IN", {
+                          hour: "2-digit",
+                          minute: "2-digit",
+                          hour12: true,
+                        });
+                      } catch {
+                        return "";
+                      }
+                    })();
+
+                    const handleOpenEntity = () => {
+                      if (ev.entityType === "case" && ev.entityId) {
+                        navigate({ to: "/cases/$caseId", params: { caseId: ev.entityId } });
+                      } else if (ev.entityType === "task" && ev.entityId) {
+                        const foundTask = tasks.find((t) => String(t._id) === String(ev.entityId));
+                        if (foundTask) onOpenTask(foundTask);
+                      }
+                    };
+
+                    const isClickable =
+                      (ev.entityType === "case" && Boolean(ev.entityId)) ||
+                      (ev.entityType === "task" && Boolean(ev.entityId) && tasks.some((t) => String(t._id) === String(ev.entityId)));
+
+                    return (
+                      <div
+                        key={ev.id}
+                        className="rounded-lg border border-border/60 bg-background/60 px-3 py-2.5 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2"
+                      >
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-semibold ${badgeClass}`}>
+                              {ev.action}
+                            </span>
+                            {isClickable ? (
+                              <button
+                                type="button"
+                                onClick={handleOpenEntity}
+                                className="text-xs font-semibold text-foreground hover:text-primary hover:underline text-left break-words"
+                              >
+                                {ev.title}
+                              </button>
+                            ) : (
+                              <span className="text-xs font-semibold text-foreground break-words">
+                                {ev.title}
+                              </span>
+                            )}
+                          </div>
+                          {ev.detail && (
+                            <p className="text-[11px] text-muted-foreground break-words">
+                              {ev.detail}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="flex sm:flex-col items-center sm:items-end justify-between gap-1 shrink-0 text-[11px] text-muted-foreground">
+                          <span className="font-mono">{timeStr}</span>
+                          {ev.actor && (
+                            <span className="font-medium text-foreground/80">
+                              By {ev.actor}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
         )}
       </div>
 

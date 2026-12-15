@@ -598,6 +598,27 @@ export interface ClientDetailReportResponse {
     createdAt: string;
     userName?: string;
   }>;
+  dailyActivity?: ClientDailyActivityDay[];
+}
+
+export interface ClientDailyActivityEvent {
+  id: string;
+  timestamp: string;
+  dateKey: string;
+  type: "client" | "case" | "task" | "remark" | "document" | "visit" | "audit";
+  action: string;
+  title: string;
+  detail?: string;
+  actor?: string;
+  entityId?: string;
+  entityType?: "client" | "case" | "task" | "document" | "visit";
+}
+
+export interface ClientDailyActivityDay {
+  date: string;
+  label: string;
+  count: number;
+  events: ClientDailyActivityEvent[];
 }
 
 export interface EmployeeDetailReportResponse {

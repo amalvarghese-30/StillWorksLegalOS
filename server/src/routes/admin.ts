@@ -26,6 +26,7 @@ import {
   formatRequestApprovalItem,
   formatTaskApprovalItem,
 } from "../utils/approvalHelpers.js";
+import { buildClientDailyActivity } from "../utils/clientDailyActivity.js";
 
 const router = Router();
 router.use(requireAuth);
@@ -3927,6 +3928,7 @@ router.get("/reports/client-detail/:id", requireAdminOrPermission("reports"), as
     const clientObjId = new Types.ObjectId(id);
     const client = await Client.findById(clientObjId)
       .populate("assignedTo", "name email role")
+      .populate("createdBy", "name email role")
       .populate("visits.handledBy", "name email role")
       .populate("visits.recordedBy", "name email role")
       .lean();
@@ -3936,12 +3938,13 @@ router.get("/reports/client-detail/:id", requireAdminOrPermission("reports"), as
       return;
     }
 
-    const [cases, tasks, documents, auditLogs] = await Promise.all([
+    const [cases, tasks, documents] = await Promise.all([
       Case.find({
         $or: [{ "parties.clientId": clientObjId }, { "parties.name": client.name, "parties.type": "client" }],
         isDeleted: { $ne: true },
       })
         .populate("assignedTo", "name email role")
+        .populate("createdBy", "name email role")
         .sort({ updatedAt: -1 })
         .lean(),
 
@@ -3950,6 +3953,11 @@ router.get("/reports/client-detail/:id", requireAdminOrPermission("reports"), as
         isDeleted: { $ne: true },
       })
         .populate("assignedTo", "name email role")
+        .populate("createdBy", "name email role")
+        .populate("approvedBy", "name email")
+        .populate("submittedBy", "name email")
+        .populate("assignmentHistory.toUser", "name email")
+        .populate("assignmentHistory.assignedBy", "name email")
         .populate("caseId", "title number courtCaseId")
         .sort({ createdAt: -1 })
         .lean(),
@@ -3959,17 +3967,37 @@ router.get("/reports/client-detail/:id", requireAdminOrPermission("reports"), as
         .populate("caseId", "title number")
         .sort({ createdAt: -1 })
         .lean(),
-
-      AuditLog.find({
-        $or: [
-          { resource: "client", resourceId: id },
-          { resource: "case", resourceName: new RegExp(client.name, "i") },
-        ],
-      })
-        .sort({ createdAt: -1 })
-        .limit(50)
-        .lean(),
     ]);
+
+    const caseIds = cases.map((c) => String(c._id));
+    const taskIds = tasks.map((t) => String(t._id));
+    const docIds = documents.map((d) => String(d._id));
+
+    const auditOrConditions: Record<string, unknown>[] = [
+      { resource: "client", resourceId: id },
+    ];
+    if (caseIds.length > 0) {
+      auditOrConditions.push({ resource: "case", resourceId: { $in: caseIds } });
+    }
+    if (taskIds.length > 0) {
+      auditOrConditions.push({ resource: "task", resourceId: { $in: taskIds } });
+    }
+    if (docIds.length > 0) {
+      auditOrConditions.push({ resource: "document", resourceId: { $in: docIds } });
+    }
+
+    const auditLogs = await AuditLog.find({ $or: auditOrConditions })
+      .sort({ createdAt: -1 })
+      .limit(500)
+      .lean();
+
+    const dailyActivity = buildClientDailyActivity({
+      client,
+      cases,
+      tasks,
+      documents,
+      auditLogs,
+    });
 
     const activeCasesCount = cases.filter((c) => !["Closed", "Archived"].includes(c.status)).length;
     const completedTasksCount = tasks.filter((t) => t.status === "completed").length;
@@ -3993,6 +4021,7 @@ router.get("/reports/client-detail/:id", requireAdminOrPermission("reports"), as
       tasks,
       documents,
       auditLogs,
+      dailyActivity,
     });
   } catch (err) {
     console.error("[reports] Client detail report error:", err);
