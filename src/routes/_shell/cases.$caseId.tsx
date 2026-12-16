@@ -425,6 +425,7 @@ function CaseWorkspace() {
     caseId,
   });
   const { data: hearingHistoryData } = useCaseHearings(caseId);
+  const hearingHistory = hearingHistoryData?.hearings ?? [];
   const navigate = useNavigate();
   const updateCase = useUpdateCase();
   const deleteCase = useDeleteCase();
@@ -433,7 +434,7 @@ function CaseWorkspace() {
   const { user } = useAuth();
   const isAdmin = user?.role === "admin";
   const requestCaseDeletion = useRequestCaseDeletion();
-  const { data: empData } = useEmployees();
+  const { data: empData } = useEmployees(undefined, { enabled: isAdmin || Boolean(user?.permissions?.employees) });
   const employees = empData?.employees ?? [];
   const [showEditDialog, setShowEditDialog] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
