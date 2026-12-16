@@ -1828,7 +1828,25 @@ function TaskDetailDialogInner({
           open={showCompletionDialog}
           onClose={() => setShowCompletionDialog(false)}
           task={activeTask}
-          checklistProgress={{ total, doneCount }}
+          isAdmin={isAdmin}
+          isSubmitting={updateTask.isPending}
+          onConfirmComplete={async (completionNote, documentIds) => {
+            await updateTask.mutateAsync({
+              id: activeTask._id,
+              data: {
+                status: isAdmin ? "completed" : "pending_approval",
+                ...(completionNote ? { completionNote } : {}),
+                ...(documentIds.length > 0 ? { documentIds } : {}),
+              },
+            });
+            queryClient.invalidateQueries({ queryKey: taskKeys.detail(activeTask._id) });
+            queryClient.invalidateQueries({ queryKey: taskKeys.all });
+            toast.success(
+              isAdmin
+                ? "Task marked as completed!"
+                : "Task submitted for admin approval!",
+            );
+          }}
         />
       )}
 

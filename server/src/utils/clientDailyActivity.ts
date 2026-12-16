@@ -86,7 +86,11 @@ export function buildClientDailyActivity(input: {
     const d = validDate(rawDate);
     if (!d) return;
     const dateKey = toIstDateKey(d);
-    const dedupKey = `${ev.entityType ?? ev.type}:${ev.entityId ?? ""}:${ev.action.toLowerCase()}:${dateKey}:${ev.title.toLowerCase()}`;
+    const normalizedAction = ev.action
+      .toLowerCase()
+      .replace(/\bcreate\b/, "created")
+      .replace(/\bapprove\b/, "approved");
+    const dedupKey = `${ev.entityType ?? ev.type}:${ev.entityId ?? ""}:${normalizedAction}:${dateKey}:${ev.title.toLowerCase()}`;
     if (seenKeys.has(dedupKey)) return;
     seenKeys.add(dedupKey);
     events.push({
