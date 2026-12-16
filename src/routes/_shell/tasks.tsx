@@ -574,6 +574,7 @@ function TasksPage() {
               t.status !== "pending_approval");
           if (!isOverdue) return false;
         } else if (statusFilter === "due_today") {
+          if (t.status === "completed") return false;
           if (!t.deadline) return false;
           const dl = new Date(t.deadline);
           if (dl < startOfToday || dl > endOfToday) return false;

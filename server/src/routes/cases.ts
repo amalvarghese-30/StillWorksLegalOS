@@ -1618,18 +1618,19 @@ router.patch("/:id", requireResourceAccess("case"), async (req: Request, res: Re
 
       // Synchronize nextHearing with Calendar
       if (updates["nextHearing"] !== undefined) {
+        const hearingRemarks =
+          typeof req.body.remarks === "string"
+            ? req.body.remarks
+            : typeof req.body.hearingRemarks === "string"
+              ? req.body.hearingRemarks
+              : undefined;
         try {
           await syncCaseNextHearingToCalendar({
             caseRecord: record,
             nextHearingDate: updates["nextHearing"] as Date | null,
             userId: req.userId!,
             io: null, // Defer socket emission until after transaction/session commits
-            remarks:
-              typeof req.body.remarks === "string"
-                ? req.body.remarks
-                : typeof req.body.hearingRemarks === "string"
-                  ? req.body.hearingRemarks
-                  : undefined,
+            remarks: hearingRemarks,
             status: req.body.hearingStatus,
             session: session || undefined,
           });
@@ -1642,6 +1643,39 @@ router.patch("/:id", requireResourceAccess("case"), async (req: Request, res: Re
           }
           throw new Error(`Calendar synchronization failed: ${calSyncErr?.message || "Unknown error"}. Case hearing date was rolled back.`);
         }
+
+        const nextHearingVal = updates["nextHearing"] as Date | null;
+        const formattedHearing = nextHearingVal
+          ? nextHearingVal.toLocaleString("en-IN", {
+              timeZone: "Asia/Kolkata",
+              day: "2-digit",
+              month: "short",
+              year: "numeric",
+              hour: "2-digit",
+              minute: "2-digit",
+              hour12: true,
+            })
+          : null;
+        const timelineEntry = {
+          event: formattedHearing
+            ? `Next hearing scheduled: ${formattedHearing}${hearingRemarks ? ` — ${hearingRemarks.trim()}` : ""}`
+            : "Next hearing date cleared",
+          by: req.user?.name ?? "Staff",
+          when: new Date(),
+        };
+        record = await Case.findByIdAndUpdate(
+          req.params["id"],
+          { $push: { timeline: timelineEntry } },
+          { new: true, session: session || undefined },
+        )
+          .populate("assignedTo", "name email title role avatar avatarUrl")
+          .populate("assignedUsers", "name email title role avatar avatarUrl")
+          .populate("assignedBy", "name email title")
+          .populate("createdBy", "name email")
+          .populate("parties.clientId", "name email phone")
+          .populate("assignmentHistory.fromUser", "name email")
+          .populate("assignmentHistory.toUser", "name email")
+          .populate("assignmentHistory.assignedBy", "name email");
       }
     });
 

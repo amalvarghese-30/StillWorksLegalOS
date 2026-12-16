@@ -114,7 +114,7 @@ export function useNotifications() {
     }
 
     // 1. Play auditory chime pop
-    playNotificationSound();
+    playNotificationSoundForCategory("important_notification");
 
     // 2. Trigger rich live toast popup
     toast(norm.title, {
