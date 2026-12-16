@@ -844,13 +844,43 @@ function ClientProfile() {
         </div>
         <div className="mt-3.5 sm:mt-4 flex flex-wrap gap-2.5 sm:gap-3 text-caption opacity-85">
           {record.phone && (
-            <span className="flex items-center gap-1">
-              <Phone size={13} /> {record.phone}
+            <span className="inline-flex items-center gap-1.5">
+              <a
+                href={`tel:${record.phone}`}
+                className="flex items-center gap-1 hover:underline"
+                title={`Call ${record.phone}`}
+              >
+                <Phone size={13} /> {record.phone}
+              </a>
+              <a
+                href={`https://wa.me/91${record.phone.replace(/\D/g, "").slice(-10)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded bg-white/15 px-1.5 py-0.5 text-[10px] font-medium hover:bg-white/25 transition-colors"
+                title="Open WhatsApp"
+              >
+                WA
+              </a>
             </span>
           )}
           {record.extraContacts?.map((ec, idx) => (
-            <span key={`${ec.name}-${ec.phone}-${idx}`} className="flex items-center gap-1">
-              <Phone size={13} /> {ec.name}: {ec.phone}
+            <span key={`${ec.name}-${ec.phone}-${idx}`} className="inline-flex items-center gap-1.5">
+              <a
+                href={`tel:${ec.phone}`}
+                className="flex items-center gap-1 hover:underline"
+                title={`Call ${ec.name} (${ec.phone})`}
+              >
+                <Phone size={13} /> {ec.name}: {ec.phone}
+              </a>
+              <a
+                href={`https://wa.me/91${ec.phone.replace(/\D/g, "").slice(-10)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded bg-white/15 px-1.5 py-0.5 text-[10px] font-medium hover:bg-white/25 transition-colors"
+                title={`WhatsApp ${ec.name}`}
+              >
+                WA
+              </a>
             </span>
           ))}
           {record.email && (

@@ -1722,6 +1722,24 @@ router.patch("/:id/follow-up", requireResourceAccess("case"), async (req: Reques
     const oldHearingStr = caseRecord.nextHearing ? new Date(caseRecord.nextHearing).toISOString() : "None";
     caseRecord.nextHearing = parsedNextHearing;
     caseRecord.updatedBy = new mongoose.Types.ObjectId(req.userId!);
+    const formattedHearing = parsedNextHearing
+      ? parsedNextHearing.toLocaleString("en-IN", {
+          timeZone: "Asia/Kolkata",
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: true,
+        })
+      : null;
+    caseRecord.timeline.push({
+      event: formattedHearing
+        ? `Next hearing scheduled: ${formattedHearing}${hearingRemarks ? ` — ${String(hearingRemarks).trim()}` : ""}`
+        : "Next hearing date cleared",
+      by: req.user?.name ?? "Staff",
+      when: new Date(),
+    });
     await caseRecord.save();
 
     if (parsedNextHearing) {

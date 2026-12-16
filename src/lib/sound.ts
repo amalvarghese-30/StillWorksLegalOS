@@ -44,6 +44,22 @@ if (typeof window !== "undefined") {
 }
 
 export type NotificationSoundTone = "chime" | "bell" | "ping";
+export type NotificationSoundCategory =
+  | "task_reminder"
+  | "important_notification"
+  | "call_reminder";
+
+const CATEGORY_STORAGE_KEYS: Record<NotificationSoundCategory, string> = {
+  task_reminder: "stillworks_sound_tone_task_reminder",
+  important_notification: "stillworks_sound_tone_important_notification",
+  call_reminder: "stillworks_sound_tone_call_reminder",
+};
+
+const CATEGORY_DEFAULT_TONES: Record<NotificationSoundCategory, NotificationSoundTone> = {
+  task_reminder: "chime",
+  important_notification: "bell",
+  call_reminder: "ping",
+};
 
 /** Check if notification sound is enabled in local settings */
 export function isNotificationSoundEnabled(): boolean {
@@ -71,6 +87,34 @@ export function getNotificationSoundTone(): NotificationSoundTone {
 export function setNotificationSoundTone(tone: NotificationSoundTone): void {
   if (typeof window === "undefined") return;
   localStorage.setItem("stillworks_sound_tone", tone);
+}
+
+/** Get selected sound tone for a specific notification category */
+export function getNotificationSoundToneForCategory(
+  category: NotificationSoundCategory,
+): NotificationSoundTone {
+  if (typeof window === "undefined") return CATEGORY_DEFAULT_TONES[category];
+  const stored = localStorage.getItem(CATEGORY_STORAGE_KEYS[category]);
+  if (stored === "bell" || stored === "ping" || stored === "chime") {
+    return stored;
+  }
+  return getNotificationSoundTone() || CATEGORY_DEFAULT_TONES[category];
+}
+
+/** Set sound tone for a specific notification category */
+export function setNotificationSoundToneForCategory(
+  category: NotificationSoundCategory,
+  tone: NotificationSoundTone,
+): void {
+  if (typeof window === "undefined") return;
+  localStorage.setItem(CATEGORY_STORAGE_KEYS[category], tone);
+}
+
+/** Play the configured sound tone for a specific notification category */
+export function playNotificationSoundForCategory(
+  category: NotificationSoundCategory,
+): void {
+  playNotificationSound(getNotificationSoundToneForCategory(category));
 }
 
 /**

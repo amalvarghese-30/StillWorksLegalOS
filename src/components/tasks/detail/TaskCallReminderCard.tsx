@@ -24,13 +24,13 @@ export function TaskCallReminderCard({
 
   return (
     <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 shadow-soft">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex items-center gap-2.5">
           <span className="grid size-9 place-items-center rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400">
             <PhoneCall size={18} strokeWidth={2} />
           </span>
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
               <h4 className="text-sm font-semibold text-foreground">Call Reminder</h4>
               <span
                 className={`rounded-pill px-2 py-0.5 text-[10px] font-bold ${
@@ -49,7 +49,7 @@ export function TaskCallReminderCard({
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <Button
             type="button"
             variant="outline"

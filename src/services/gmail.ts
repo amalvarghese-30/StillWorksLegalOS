@@ -48,7 +48,7 @@ export function useGmailStatus() {
   });
 }
 
-export function useGmailMessages(q?: string) {
+export function useGmailMessages(q?: string, options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: gmailKeys.messages(q),
     queryFn: async () => {
@@ -58,6 +58,7 @@ export function useGmailMessages(q?: string) {
       );
       return res.data.data;
     },
+    enabled: options?.enabled ?? true,
     staleTime: 60_000,
   });
 }

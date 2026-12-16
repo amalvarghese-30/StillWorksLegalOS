@@ -92,7 +92,7 @@ export function Topbar() {
           }}
           placeholder="Search workspace…"
           aria-label="Search"
-          className="h-9 sm:h-10 w-full rounded-md border border-border/70 bg-card/70 pr-2.5 sm:pr-3 pl-8 sm:pl-10 text-xs sm:text-helper outline-none transition-colors focus:border-primary/50"
+          className="relative z-20 h-9 sm:h-10 w-full rounded-md border border-border/70 bg-card/70 pr-2.5 sm:pr-3 pl-8 sm:pl-10 text-xs sm:text-helper outline-none transition-colors focus:border-primary/50"
         />
         {/* Backdrop for click outside dismiss */}
         {searchTerm.trim() !== "" && (

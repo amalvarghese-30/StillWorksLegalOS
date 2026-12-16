@@ -19,7 +19,9 @@ export function GmailIntegrationSettings() {
   const { data: status, isLoading: statusLoading, refetch: refetchStatus } = useGmailStatus();
   const disconnectMutation = useDisconnectGmail();
   const [searchQuery, setSearchQuery] = useState("");
-  const { data: messagesData, isLoading: messagesLoading, refetch: refetchMessages } = useGmailMessages(searchQuery);
+  const { data: messagesData, isLoading: messagesLoading, refetch: refetchMessages } = useGmailMessages(searchQuery, {
+    enabled: Boolean(status?.connected),
+  });
   const [selectedMessage, setSelectedMessage] = useState<GmailMessage | null>(null);
 
   // Compose modal state

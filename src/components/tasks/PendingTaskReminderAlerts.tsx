@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
+import { playNotificationSoundForCategory } from "@/lib/sound";
 import {
   Clock,
   CheckCircle2,
@@ -53,35 +54,9 @@ export interface PendingReminderItem {
   postponeReason?: string | null;
 }
 
-/** Chime alert using Web Audio API */
+/** Play the user's configured Task Reminder tone */
 function playPendingAlertChime() {
-  try {
-    const AudioContextClass =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (!AudioContextClass) return;
-    const ctx = new AudioContextClass();
-
-    const playTone = (freq: number, start: number, duration: number) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(freq, ctx.currentTime + start);
-      gain.gain.setValueAtTime(0, ctx.currentTime + start);
-      gain.gain.linearRampToValueAtTime(0.25, ctx.currentTime + start + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + start + duration);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(ctx.currentTime + start);
-      osc.stop(ctx.currentTime + start + duration);
-    };
-
-    // Soft double chime (659Hz E5 -> 880Hz A5)
-    playTone(659, 0, 0.2);
-    playTone(880, 0.22, 0.35);
-  } catch (err) {
-    console.warn("Could not play pending task reminder chime:", err);
-  }
+  playNotificationSoundForCategory("task_reminder");
 }
 
 function toDatetimeLocal(d: Date): string {

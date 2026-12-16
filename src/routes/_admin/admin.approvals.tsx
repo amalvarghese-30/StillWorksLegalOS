@@ -185,14 +185,16 @@ function ApprovalsPage() {
   const reviewCaseAccessRequest = useReviewCaseAccessRequest();
 
   // Invalidate queries after action
-  const invalidateAll = () => {
-    qc.invalidateQueries({ queryKey: ["admin", "approvals"] });
-    qc.invalidateQueries({ queryKey: taskKeys.all });
-    qc.invalidateQueries({ queryKey: reportKeys.all });
-    qc.invalidateQueries({ queryKey: ["cases"] });
-    qc.invalidateQueries({ queryKey: ["documents"] });
-    qc.invalidateQueries({ queryKey: ["notifications"] });
-    refetchMetrics();
+  const invalidateAll = async () => {
+    await Promise.all([
+      qc.invalidateQueries({ queryKey: ["admin", "approvals"] }),
+      qc.invalidateQueries({ queryKey: taskKeys.all }),
+      qc.invalidateQueries({ queryKey: reportKeys.all }),
+      qc.invalidateQueries({ queryKey: ["cases"] }),
+      qc.invalidateQueries({ queryKey: ["documents"] }),
+      qc.invalidateQueries({ queryKey: ["notifications"] }),
+    ]);
+    await Promise.all([refetchApprovals(), refetchMetrics()]);
   };
 
   // Metric Click Handler (filters list)
@@ -399,7 +401,15 @@ function ApprovalsPage() {
     }
   };
 
-  const pendingCount = metricsData?.awaitingReview ?? rawApprovals.length;
+  const isUnfilteredPending =
+    status === "pending" &&
+    category === "all" &&
+    !searchQuery.trim() &&
+    !submittedToday &&
+    !thisMonth;
+  const pendingCount = isUnfilteredPending && approvalsData
+    ? approvalsData.total
+    : (metricsData?.awaitingReview ?? rawApprovals.length);
 
   return (
     <div className="pb-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">

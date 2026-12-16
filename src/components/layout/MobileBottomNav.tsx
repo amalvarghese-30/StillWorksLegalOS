@@ -53,7 +53,7 @@ export function MobileBottomNav() {
     <>
       <nav
         aria-label="Mobile Bottom Navigation"
-        className="fixed bottom-0 left-0 right-0 z-40 block lg:hidden border-t border-border/80 bg-background/90 backdrop-blur-lg shadow-lg"
+        className="fixed bottom-0 left-0 right-0 z-40 max-lg:block lg:!hidden border-t border-border/80 bg-background/90 backdrop-blur-lg shadow-lg"
         style={{
           paddingBottom: "max(env(safe-area-inset-bottom, 0px), 0.5rem)",
         }}

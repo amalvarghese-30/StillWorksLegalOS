@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef, useCallback } from "react";
+import { playNotificationSoundForCategory } from "@/lib/sound";
 import { PhoneCall, Clock, Check, Copy, PhoneForwarded, AlertCircle, PhoneMissed } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -33,38 +34,9 @@ interface ActiveReminder {
   deliveryId?: string | undefined;
 }
 
-/** Synthesize a pleasant, crisp attention-grabbing phone chime using Web Audio API */
+/** Play the user's configured Call Reminder tone */
 function playReminderBeep() {
-  try {
-    const AudioContextClass = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (!AudioContextClass) return;
-    const ctx = new AudioContextClass();
-
-    const playTone = (freq: number, start: number, duration: number) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(freq, ctx.currentTime + start);
-      gain.gain.setValueAtTime(0, ctx.currentTime + start);
-      gain.gain.linearRampToValueAtTime(0.3, ctx.currentTime + start + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + start + duration);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(ctx.currentTime + start);
-      osc.stop(ctx.currentTime + start + duration);
-    };
-
-    // Sequence: two alert chimes (880Hz A5 -> 1174Hz D6 -> 1318Hz E6)
-    playTone(880, 0, 0.18);
-    playTone(1174, 0.18, 0.18);
-    playTone(1318, 0.36, 0.28);
-
-    playTone(880, 0.8, 0.18);
-    playTone(1174, 0.98, 0.18);
-    playTone(1318, 1.16, 0.35);
-  } catch (err) {
-    console.warn("Could not play audio reminder chime:", err);
-  }
+  playNotificationSoundForCategory("call_reminder");
 }
 
 const TASK_QUERY_FILTERS = { limit: "200" };

@@ -18,13 +18,19 @@ export function TaskOptionsSettings() {
 
   const [categories, setCategories] = useState<string[]>([]);
   const [templates, setTemplates] = useState<ChecklistTemplate[]>([]);
-  const [agents, setAgents] = useState<string[]>([]);
+  const [agentDirectory, setAgentDirectory] = useState<Array<{ name: string; phone?: string }>>([]);
 
   useEffect(() => {
     if (data) {
       setCategories(data.categories ?? []);
       setTemplates(data.checklistTemplates ?? []);
-      setAgents(data.agents ?? []);
+      if (Array.isArray(data.agentDirectory) && data.agentDirectory.length > 0) {
+        setAgentDirectory(
+          data.agentDirectory.map((a) => ({ name: a.name || "", phone: a.phone || "" })),
+        );
+      } else {
+        setAgentDirectory((data.agents ?? []).map((name) => ({ name, phone: "" })));
+      }
     }
   }, [data]);
 
@@ -44,10 +50,13 @@ export function TaskOptionsSettings() {
   const addCategory = () => setCategories((prev) => [...prev, ""]);
 
   // ── Agents ──
-  const updateAgent = (i: number, v: string) =>
-    setAgents((prev) => prev.map((a, idx) => (idx === i ? v : a)));
-  const removeAgent = (i: number) => setAgents((prev) => prev.filter((_, idx) => idx !== i));
-  const addAgent = () => setAgents((prev) => [...prev, ""]);
+  const updateAgentName = (i: number, v: string) =>
+    setAgentDirectory((prev) => prev.map((a, idx) => (idx === i ? { ...a, name: v } : a)));
+  const updateAgentPhone = (i: number, v: string) =>
+    setAgentDirectory((prev) => prev.map((a, idx) => (idx === i ? { ...a, phone: v } : a)));
+  const removeAgent = (i: number) =>
+    setAgentDirectory((prev) => prev.filter((_, idx) => idx !== i));
+  const addAgent = () => setAgentDirectory((prev) => [...prev, { name: "", phone: "" }]);
 
   // ── Templates ──
   const addTemplate = () => setTemplates((prev) => [...prev, { name: "", items: [""] }]);
@@ -73,6 +82,9 @@ export function TaskOptionsSettings() {
     );
 
   const handleSave = () => {
+    const cleanDir = agentDirectory
+      .map((a) => ({ name: a.name.trim(), phone: (a.phone ?? "").trim() }))
+      .filter((a) => a.name.length > 0);
     update.mutate({
       categories: categories.map((c) => c.trim()).filter(Boolean),
       checklistTemplates: templates
@@ -81,7 +93,8 @@ export function TaskOptionsSettings() {
           items: t.items.map((i) => i.trim()).filter(Boolean),
         }))
         .filter((t) => t.name.length > 0 && t.items.length > 0),
-      agents: agents.map((a) => a.trim()).filter(Boolean),
+      agents: cleanDir.map((a) => a.name),
+      agentDirectory: cleanDir,
     });
   };
 
@@ -248,13 +261,21 @@ export function TaskOptionsSettings() {
           </Button>
         </div>
         <ul className="space-y-2">
-          {agents.map((a, i) => (
-            <li key={i} className="flex items-center gap-2">
+          {agentDirectory.map((a, i) => (
+            <li key={i} className="flex flex-col sm:flex-row sm:items-center gap-2">
               <Input
-                value={a}
-                onChange={(e) => updateAgent(i, e.target.value)}
+                value={a.name}
+                onChange={(e) => updateAgentName(i, e.target.value)}
                 placeholder="Agent / broker name"
                 className="h-10 flex-1 rounded-md"
+                maxLength={100}
+              />
+              <Input
+                value={a.phone ?? ""}
+                onChange={(e) => updateAgentPhone(i, e.target.value)}
+                placeholder="Phone number (optional)"
+                className="h-10 sm:w-48 rounded-md"
+                maxLength={50}
               />
               <button
                 type="button"
@@ -265,7 +286,7 @@ export function TaskOptionsSettings() {
               </button>
             </li>
           ))}
-          {agents.length === 0 && (
+          {agentDirectory.length === 0 && (
             <li className="py-2 text-caption text-muted-foreground">No agents yet.</li>
           )}
         </ul>

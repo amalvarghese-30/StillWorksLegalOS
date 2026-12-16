@@ -536,6 +536,7 @@ router.get("/", async (req: Request, res: Response) => {
 
     if (dueToday === "true") {
       andConditions.push({
+        status: { $ne: "completed" },
         deadline: { $gte: startOfToday, $lte: endOfToday },
       });
     }
@@ -655,7 +656,8 @@ router.get("/", async (req: Request, res: Response) => {
 
         if (isOverdue) {
           stats.overdue++;
-        } else if (t.deadline) {
+        }
+        if (t.deadline) {
           const d = new Date(t.deadline);
           if (d >= startOfToday && d <= endOfToday) stats.dueToday++;
         }
@@ -1014,6 +1016,20 @@ async function persistAgentOption(
   }
 }
 
+function parseDateTimeInput(raw: unknown): Date | null {
+  if (!raw) return null;
+  if (raw instanceof Date) return isNaN(raw.getTime()) ? null : raw;
+  const s = String(raw).trim();
+  if (!s) return null;
+  // Naive datetime-local strings (no Z or ±HH:MM) should be interpreted in IST (+05:30),
+  // not UTC, so server-side parsing never shifts by +5:30 on UTC hosts.
+  const normalized = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(s)
+    ? `${s}+05:30`
+    : s;
+  const d = new Date(normalized);
+  return isNaN(d.getTime()) ? null : d;
+}
+
 // ---------------------------------------------------------------------------
 // POST /api/tasks — create
 // ---------------------------------------------------------------------------
@@ -1097,14 +1113,15 @@ router.post("/", async (req: Request, res: Response) => {
     if (callReminder && typeof callReminder === "object") {
       const clientName = String(callReminder.clientName ?? "").trim();
       if (clientName) {
-        if (!callReminder.scheduledAt || isNaN(new Date(callReminder.scheduledAt).getTime())) {
+        const parsedSched = parseDateTimeInput(callReminder.scheduledAt);
+        if (!parsedSched) {
           res.status(400).json({ message: "Please select a date and time for the reminder." });
           return;
         }
         parsedCallReminder = {
           clientName: sanitizeInputText(clientName, 200),
           phone: sanitizeInputText(callReminder.phone, 50),
-          scheduledAt: new Date(callReminder.scheduledAt),
+          scheduledAt: parsedSched,
           notes: sanitizeInputText(callReminder.notes, 2000),
           completed: Boolean(callReminder.completed ?? false),
         };
@@ -1574,8 +1591,8 @@ async function handleUpdateTask(req: Request, res: Response) {
           res.status(400).json({ message: "Please select a date and time for the reminder." });
           return;
         }
-        const schedDate = new Date(cr["scheduledAt"] as string);
-        if (isNaN(schedDate.getTime())) {
+        const schedDate = parseDateTimeInput(cr["scheduledAt"]);
+        if (!schedDate) {
           res.status(400).json({ message: "Invalid scheduled date/time for call reminder" });
           return;
         }

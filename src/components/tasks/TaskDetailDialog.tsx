@@ -267,6 +267,7 @@ function TaskDetailDialogInner({
 
   // Description textarea ref for formatting actions
   const descTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const lastSyncedTaskIdRef = useRef<string | null>(null);
 
   // Apply rich-text markdown toolbar wrapping to description
   const applyTextFormat = (wrapperStart: string, wrapperEnd: string = wrapperStart) => {
@@ -285,9 +286,21 @@ function TaskDetailDialogInner({
     }, 0);
   };
 
-  // Synchronize initial task values
+  // Synchronize initial task values only when switching to a different task
+  // (or opening the dialog), so posting remarks or toggling checklist items
+  // never overwrites unsaved assignee or form edits.
   useEffect(() => {
+    if (!open) {
+      lastSyncedTaskIdRef.current = null;
+      return;
+    }
     if (activeTask) {
+      setLiveChecklist(activeTask.checklist ?? []);
+      setCallCompleted(Boolean(activeTask.callReminder?.completed));
+      if (lastSyncedTaskIdRef.current === activeTask._id) {
+        return;
+      }
+      lastSyncedTaskIdRef.current = activeTask._id;
       setTitle(activeTask.title || "");
       setDescription(activeTask.description || "");
       setNotes(activeTask.notes || "");
@@ -1906,15 +1919,27 @@ function TaskDetailDialogInner({
           if (!rescheduleDateTime) return;
           setIsRescheduling(true);
           try {
+            const nextIso = new Date(rescheduleDateTime).toISOString();
             await updateTask.mutateAsync({
               id: activeTask._id,
               data: {
-                deadline: new Date(rescheduleDateTime).toISOString(),
+                deadline: nextIso,
                 status: "pending",
                 didNotPickUp: true,
                 rescheduleReason: rescheduleReason || "Person did not pick up call",
+                ...(activeTask.callReminder && {
+                  callReminder: {
+                    clientName: activeTask.callReminder.clientName,
+                    phone: activeTask.callReminder.phone,
+                    scheduledAt: nextIso,
+                    notes: activeTask.callReminder.notes,
+                    completed: false,
+                  },
+                }),
               },
             });
+            queryClient.invalidateQueries({ queryKey: taskKeys.detail(activeTask._id) });
+            queryClient.invalidateQueries({ queryKey: taskKeys.all });
             toast.success("Call rescheduled successfully!");
             setShowRescheduleModal(false);
           } finally {

@@ -33,6 +33,8 @@ import {
   setNotificationSoundEnabled,
   getNotificationSoundTone,
   setNotificationSoundTone,
+  getNotificationSoundToneForCategory,
+  setNotificationSoundToneForCategory,
   type NotificationSoundTone,
 } from "@/lib/sound";
 
@@ -150,6 +152,15 @@ function SettingsPage() {
   // Sound preferences
   const [soundEnabled, setSoundEnabled] = useState(isNotificationSoundEnabled());
   const [soundTone, setSoundTone] = useState<NotificationSoundTone>(getNotificationSoundTone());
+  const [taskReminderTone, setTaskReminderTone] = useState<NotificationSoundTone>(
+    getNotificationSoundToneForCategory("task_reminder"),
+  );
+  const [importantNotifTone, setImportantNotifTone] = useState<NotificationSoundTone>(
+    getNotificationSoundToneForCategory("important_notification"),
+  );
+  const [callReminderTone, setCallReminderTone] = useState<NotificationSoundTone>(
+    getNotificationSoundToneForCategory("call_reminder"),
+  );
 
   // Firm details form state
   const [firmName, setFirmName] = useState("");
@@ -393,38 +404,93 @@ function SettingsPage() {
                     </div>
 
                     {soundEnabled && (
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 rounded-lg border border-border/80 bg-muted/20 p-3.5 sm:p-4 w-full min-w-0">
-                        <div className="space-y-0.5 min-w-0">
-                          <Label className="text-xs font-semibold text-foreground">Sound Tone</Label>
-                          <p className="text-[11px] text-muted-foreground break-words">
-                            Synthesized tone generated via browser Web Audio API
-                          </p>
+                      <div className="space-y-3 rounded-lg border border-border/80 bg-muted/20 p-3.5 sm:p-4 w-full min-w-0">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+                          <div className="space-y-0.5 min-w-0">
+                            <Label className="text-xs font-semibold text-foreground">Default Sound Tone</Label>
+                            <p className="text-[11px] text-muted-foreground break-words">
+                              Synthesized tone generated via browser Web Audio API
+                            </p>
+                          </div>
+                          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-2.5 w-full sm:w-auto">
+                            <select
+                              value={soundTone}
+                              onChange={(e) => {
+                                const tone = e.target.value as NotificationSoundTone;
+                                setSoundTone(tone);
+                                setNotificationSoundTone(tone);
+                                playNotificationSound(tone);
+                              }}
+                              className="h-9 w-full sm:w-auto rounded-md border border-border bg-background px-3 text-xs text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary shadow-2xs"
+                            >
+                              <option value="chime">Harmonic Chime (Default)</option>
+                              <option value="bell">Tubular Bell</option>
+                              <option value="ping">Crisp Ping</option>
+                            </select>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => playNotificationSound(soundTone)}
+                              className="h-9 min-h-[36px] text-xs gap-1.5 px-3 touch-manipulation"
+                            >
+                              <Volume2 size={13} className="text-primary" />
+                              Test Chime
+                            </Button>
+                          </div>
                         </div>
-                        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-2.5 w-full sm:w-auto">
-                          <select
-                            value={soundTone}
-                            onChange={(e) => {
-                              const tone = e.target.value as NotificationSoundTone;
-                              setSoundTone(tone);
-                              setNotificationSoundTone(tone);
-                              playNotificationSound(tone);
-                            }}
-                            className="h-9 w-full sm:w-auto rounded-md border border-border bg-background px-3 text-xs text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary shadow-2xs"
-                          >
-                            <option value="chime">Harmonic Chime (Default)</option>
-                            <option value="bell">Tubular Bell</option>
-                            <option value="ping">Crisp Ping</option>
-                          </select>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => playNotificationSound(soundTone)}
-                            className="h-9 min-h-[36px] text-xs gap-1.5 px-3 touch-manipulation"
-                          >
-                            <Volume2 size={13} className="text-primary" />
-                            Test Chime
-                          </Button>
+
+                        <div className="border-t border-border/60 pt-3 grid gap-3 sm:grid-cols-3">
+                          {[
+                            {
+                              key: "task_reminder" as const,
+                              label: "Task Reminders",
+                              value: taskReminderTone,
+                              setter: setTaskReminderTone,
+                            },
+                            {
+                              key: "important_notification" as const,
+                              label: "Important Notifications",
+                              value: importantNotifTone,
+                              setter: setImportantNotifTone,
+                            },
+                            {
+                              key: "call_reminder" as const,
+                              label: "Call Reminders",
+                              value: callReminderTone,
+                              setter: setCallReminderTone,
+                            },
+                          ].map((cat) => (
+                            <div key={cat.key} className="space-y-1.5 rounded-md border border-border/60 bg-background/60 p-2.5">
+                              <Label className="text-[11px] font-semibold text-foreground">{cat.label}</Label>
+                              <div className="flex items-center gap-1.5">
+                                <select
+                                  value={cat.value}
+                                  onChange={(e) => {
+                                    const tone = e.target.value as NotificationSoundTone;
+                                    cat.setter(tone);
+                                    setNotificationSoundToneForCategory(cat.key, tone);
+                                    playNotificationSound(tone);
+                                  }}
+                                  className="h-8 flex-1 min-w-0 rounded-md border border-border bg-background px-2 text-xs text-foreground"
+                                >
+                                  <option value="chime">Harmonic Chime</option>
+                                  <option value="bell">Tubular Bell</option>
+                                  <option value="ping">Crisp Ping</option>
+                                </select>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => playNotificationSound(cat.value)}
+                                  className="h-8 px-2 text-xs shrink-0"
+                                  title={`Test ${cat.label} sound`}
+                                >
+                                  <Volume2 size={13} className="text-primary" />
+                                </Button>
+                              </div>
+                            </div>
+                          ))}
                         </div>
                       </div>
                     )}

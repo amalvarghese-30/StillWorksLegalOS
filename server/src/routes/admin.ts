@@ -2575,11 +2575,32 @@ router.put("/task-options", requireAdminOrPermission("settings"), async (req: Re
       })
       .filter((t) => t.name.length > 0 && t.items.length > 0);
 
+    const rawDir = Array.isArray(body.agentDirectory) ? body.agentDirectory : [];
+    const dirMap = new Map<string, { name: string; phone?: string }>();
+    for (const item of rawDir) {
+      if (!item || typeof item !== "object") continue;
+      const entry = item as Record<string, unknown>;
+      const cleanName = String(entry.name ?? "").trim();
+      if (!cleanName) continue;
+      dirMap.set(cleanName.toLowerCase(), {
+        name: cleanName,
+        phone: String(entry.phone ?? "").trim(),
+      });
+    }
+    for (const name of toStrArray(body.agents)) {
+      const key = name.toLowerCase();
+      if (!dirMap.has(key)) {
+        dirMap.set(key, { name, phone: "" });
+      }
+    }
+    const mergedDir = Array.from(dirMap.values()).sort((a, b) => a.name.localeCompare(b.name));
+
     await AppSettings.setTaskOptions(
       {
         categories: toStrArray(body.categories),
         checklistTemplates: templates,
-        agents: toStrArray(body.agents),
+        agents: mergedDir.map((a) => a.name),
+        agentDirectory: mergedDir,
       },
       req.userId!,
     );

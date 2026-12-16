@@ -5,7 +5,7 @@ import { useAuth } from "@/lib/auth";
 import { toast } from "sonner";
 import { notifications as platformNotifications } from "@/platform";
 import {
-  playNotificationSound,
+  playNotificationSoundForCategory,
   isNotificationSoundEnabled,
   setNotificationSoundEnabled,
 } from "@/lib/sound";
@@ -49,7 +49,7 @@ export function useNotifications() {
     setSoundEnabledState(next);
     setNotificationSoundEnabled(next);
     if (next) {
-      playNotificationSound();
+      playNotificationSoundForCategory("important_notification");
     }
   }, [soundEnabled]);
 

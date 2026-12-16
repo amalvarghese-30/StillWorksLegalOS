@@ -216,6 +216,16 @@ export function AddTaskDialog({ open, onClose, initialCaseId, initialClientId, i
   };
 
   useEffect(() => {
+    if (addCallReminder && matchedClientRecord) {
+      setForm((prev) => ({
+        ...prev,
+        callClientName: prev.callClientName.trim() ? prev.callClientName : matchedClientRecord.name,
+        callPhone: prev.callPhone.trim() ? prev.callPhone : (matchedClientRecord.phone || ""),
+      }));
+    }
+  }, [addCallReminder, matchedClientRecord]);
+
+  useEffect(() => {
     if (casePrimaryClientId && !form.clientId) {
       setForm((prev) => ({ ...prev, clientId: casePrimaryClientId }));
     }
@@ -558,7 +568,12 @@ export function AddTaskDialog({ open, onClose, initialCaseId, initialClientId, i
       customCategory: form.customCategory.trim() || undefined,
       category: chosenCategory,
       priority: form.priority,
-      ...(form.deadline && { deadline: form.deadline }),
+      ...(form.deadline && {
+        deadline: (() => {
+          const d = new Date(form.deadline);
+          return isNaN(d.getTime()) ? form.deadline : d.toISOString();
+        })(),
+      }),
       ...(form.localPath && { localPath: form.localPath.trim() }),
       ...(form.caseId && { caseId: form.caseId }),
       ...(form.clientId && { clientId: form.clientId }),
@@ -583,7 +598,10 @@ export function AddTaskDialog({ open, onClose, initialCaseId, initialClientId, i
         callReminder: {
           clientName: form.callClientName.trim(),
           phone: form.callPhone.trim(),
-          scheduledAt: form.callScheduledAt,
+          scheduledAt: (() => {
+            const d = new Date(form.callScheduledAt);
+            return isNaN(d.getTime()) ? form.callScheduledAt : d.toISOString();
+          })(),
           notes: form.callNotes.trim(),
         },
       }),
@@ -1491,6 +1509,32 @@ export function AddTaskDialog({ open, onClose, initialCaseId, initialClientId, i
                         placeholder="10-digit phone number"
                         className={`h-11 rounded-md ${fieldErrors.callPhone ? "border-destructive focus-visible:ring-destructive" : ""}`}
                       />
+                      {matchedClientRecord &&
+                        (matchedClientRecord.phone ||
+                          (matchedClientRecord.extraContacts &&
+                            matchedClientRecord.extraContacts.length > 0)) && (
+                          <div className="flex flex-wrap gap-1.5 pt-1">
+                            {matchedClientRecord.phone && (
+                              <button
+                                type="button"
+                                onClick={() => update("callPhone", matchedClientRecord.phone)}
+                                className="rounded border border-border bg-muted/40 px-2 py-0.5 text-[11px] text-foreground hover:border-primary hover:bg-primary/10 transition-colors"
+                              >
+                                Primary: {matchedClientRecord.phone}
+                              </button>
+                            )}
+                            {matchedClientRecord.extraContacts?.map((ec, idx) => (
+                              <button
+                                key={`${ec.name}-${ec.phone}-${idx}`}
+                                type="button"
+                                onClick={() => update("callPhone", ec.phone)}
+                                className="rounded border border-border bg-muted/40 px-2 py-0.5 text-[11px] text-foreground hover:border-primary hover:bg-primary/10 transition-colors"
+                              >
+                                {ec.name}: {ec.phone}
+                              </button>
+                            ))}
+                          </div>
+                        )}
                       {fieldErrors.callPhone && (
                         <p className="text-caption text-destructive font-medium flex items-center gap-1">
                           <AlertCircle size={12} /> {fieldErrors.callPhone}

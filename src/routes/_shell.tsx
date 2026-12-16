@@ -233,7 +233,7 @@ function ShellLayout() {
               </div>
             </div>
           )}
-          <main id="main-content" className={`page-enter min-w-0 ${isChatActiveOnMobile ? "mt-0 lg:mt-6" : "mt-3 sm:mt-6"}`}>
+          <main id="main-content" className={`page-enter min-w-0 ${isChatActiveOnMobile ? "mt-0 lg:mt-6" : "mt-3 sm:mt-6 pb-24 lg:pb-8"}`}>
             {isRestricted ? (
               <div className="flex flex-col items-center justify-center p-10 text-center rounded-xl border border-destructive/20 bg-card shadow-soft mt-8 max-w-lg mx-auto">
                 <div className="grid size-14 place-items-center rounded-full bg-destructive/10 text-destructive mb-4">
