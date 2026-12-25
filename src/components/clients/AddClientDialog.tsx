@@ -1955,7 +1955,7 @@ export function AddClientDialog({ open, onClose }: AddClientDialogProps) {
 
                   <div className="space-y-1.5">
                     <Label htmlFor="case-count-number" className="text-helper">
-                      Count Case Number / Internal Index (Optional)
+                      Court Case Number / Internal Index (Optional)
                     </Label>
                     <Input
                       id="case-count-number"

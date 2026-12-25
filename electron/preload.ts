@@ -17,6 +17,7 @@ const ALLOWED_IPC_CHANNELS = [
   "dialog:saveFile",
   "app:checkForUpdates",
   "app:installUpdate",
+  "window:openRoute",
 ] as const;
 
 type AllowedChannel = (typeof ALLOWED_IPC_CHANNELS)[number];
@@ -37,6 +38,7 @@ interface ElectronAPI {
   setNotificationsPaused: (paused: boolean) => Promise<{ success: boolean; paused: boolean }>;
   openExternal: (url: string) => Promise<{ success: boolean; error?: string }>;
   openPath: (path: string) => Promise<{ success: boolean; error?: string }>;
+  openInNewWindow: (routePath: string) => Promise<{ success: boolean; error?: string }>;
   saveFile: (options: { defaultFilename: string; buffer: Uint8Array | number[]; mimeType?: string }) => Promise<{ canceled: boolean; filePath?: string; error?: string }>;
   checkForUpdates: () => Promise<{ success: boolean; updateInfo?: any; isDev?: boolean; message?: string; error?: string }>;
   installUpdate: () => Promise<{ success: boolean; error?: string }>;
@@ -67,6 +69,9 @@ const electronAPI: ElectronAPI = {
 
   // Native local file/folder path opener
   openPath: (path) => ipcRenderer.invoke("shell:openPath", path),
+
+  // Open an in-app route in a new child window
+  openInNewWindow: (routePath) => ipcRenderer.invoke("window:openRoute", routePath),
 
   // Native save file dialog
   saveFile: (options) => ipcRenderer.invoke("dialog:saveFile", options),

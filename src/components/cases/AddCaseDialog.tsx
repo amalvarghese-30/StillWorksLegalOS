@@ -197,7 +197,10 @@ export function AddCaseDialog({
     });
   };
 
+  const [selectedClientId, setSelectedClientId] = useState("");
+
   const handleClientSelect = (selectedClient: { name: string; _id: string }) => {
+    setSelectedClientId(selectedClient._id);
     setParties((prev) => {
       const existingIndex = prev.findIndex((p) => p.role === "Primary Client");
       if (existingIndex >= 0) {
@@ -923,7 +926,8 @@ export function AddCaseDialog({
                   <div className="flex items-center gap-2 pt-0.5">
                     <span className="text-[11px] text-muted-foreground whitespace-nowrap">Client:</span>
                     <select
-                      className="h-7 text-xs rounded border border-border bg-card px-2 text-muted-foreground outline-none focus:border-primary max-w-xs truncate"
+                      className="h-7 text-xs rounded border border-border bg-card px-2 text-foreground outline-none focus:border-primary max-w-xs truncate"
+                      value={selectedClientId}
                       onChange={(e) => {
                         const selId = e.target.value;
                         if (!selId) return;
@@ -931,9 +935,7 @@ export function AddCaseDialog({
                         if (selectedClient) {
                           handleClientSelect(selectedClient);
                         }
-                        e.target.value = "";
                       }}
-                      defaultValue=""
                     >
                       <option value="" disabled>Select client to auto-fill title…</option>
                       {clientsData.clients.map((c) => (
@@ -963,7 +965,7 @@ export function AddCaseDialog({
 
                 <div className="space-y-1.5">
                   <Label htmlFor="case-count-number" className="text-helper">
-                    Count Case Number / Internal Index (Optional)
+                    Court Case Number / Internal Index (Optional)
                   </Label>
                   <Input
                     id="case-count-number"

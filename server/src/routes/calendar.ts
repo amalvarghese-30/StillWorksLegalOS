@@ -283,6 +283,10 @@ router.post("/events", async (req: Request, res: Response) => {
         res.status(400).json({ message: "Invalid end date format" });
         return;
       }
+      if (!allDay && parsedEnd <= parsedStart) {
+        res.status(400).json({ message: "End time must be after start time" });
+        return;
+      }
     }
 
     // All authenticated users can assign to any employee (firm-wide calendar access)
@@ -429,6 +433,21 @@ router.patch("/events/:id", requireResourceAccess("calendarEvent"), async (req: 
         }
         updates["end"] = parsedEnd;
       }
+    }
+
+    const effectiveAllDay = updates["allDay"] !== undefined ? Boolean(updates["allDay"]) : Boolean(existingEvent.allDay);
+    const effectiveStart = (updates["start"] as Date | undefined) ?? existingEvent.start;
+    const hasExplicitEnd = Object.prototype.hasOwnProperty.call(updates, "end");
+    const effectiveEnd = hasExplicitEnd
+      ? (updates["end"] as Date | null)
+      : existingEvent.end;
+    if (!effectiveAllDay && effectiveStart && effectiveEnd && effectiveEnd <= effectiveStart) {
+      if (hasExplicitEnd) {
+        res.status(400).json({ message: "End time must be after start time" });
+        return;
+      }
+      // If caller only rescheduled start without specifying end, clear stale prior end time
+      updates["end"] = null;
     }
 
     // Calendar-to-case synchronization for hearings
@@ -1131,9 +1150,14 @@ router.delete("/events/:id", requireResourceAccess("calendarEvent"), async (req:
 
     const linkedCase = existing.caseId ? await Case.findById(existing.caseId).select("title number").lean() : null;
 
-    // Phase 5 rule: For a case-linked hearing event, ordinary removal / cancelling
-    // must NOT silently hard-delete the historical calendar entry!
-    if (existing.type === "hearing" && existing.caseId) {
+    // Phase 5 rule: For an active case-linked hearing event, first removal cancels it
+    // and preserves history. A second delete (or ?permanent=true) removes it completely.
+    if (
+      existing.type === "hearing" &&
+      existing.caseId &&
+      existing.hearingStatus !== "cancelled" &&
+      req.query["permanent"] !== "true"
+    ) {
       await AuditLog.create({
         userId: req.userId,
         userName: req.user?.name ?? "Unknown",

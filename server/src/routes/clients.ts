@@ -4,6 +4,8 @@ import { Client } from "../models/Client.js";
 import { Case } from "../models/Case.js";
 import { Task } from "../models/Task.js";
 import { Reminder } from "../models/Reminder.js";
+import { CalendarEvent } from "../models/CalendarEvent.js";
+import { HearingRecord } from "../models/HearingRecord.js";
 import { DocumentModel } from "../models/Document.js";
 import { AuditLog } from "../models/AuditLog.js";
 import { StorageService } from "../services/storage.js";
@@ -59,7 +61,11 @@ router.get("/", async (req: Request, res: Response) => {
       filter["_id"] = { $in: accessibleClientIds };
     }
 
-    if (tag && tag !== "All") filter["tag"] = tag;
+    if (tag && tag !== "All") {
+      filter["tag"] = tag;
+    } else if (req.query["includeArchived"] !== "true") {
+      filter["tag"] = { $ne: "Archived" };
+    }
     if (type && type !== "All") filter["type"] = type;
     if (kyc && kyc !== "All") filter["kyc"] = kyc;
 
@@ -1064,6 +1070,17 @@ router.delete("/:id", async (req: Request, res: Response) => {
         await Task.deleteMany({ _id: { $in: taskIds } });
       }
 
+      // Delete linked calendar events & hearing records
+      await CalendarEvent.deleteMany({
+        $or: [
+          { clientId: clientObjId },
+          ...(caseIds.length > 0 ? [{ caseId: { $in: caseIds } }] : []),
+        ],
+      });
+      if (caseIds.length > 0) {
+        await HearingRecord.deleteMany({ caseId: { $in: caseIds } });
+      }
+
       // Delete the cases already included in the graph above.
       const deletedCases = await Case.deleteMany(linkedCaseFilter);
 
@@ -1105,7 +1122,7 @@ router.delete("/:id", async (req: Request, res: Response) => {
     await AuditLog.create({
       userId: req.userId,
       userName: req.user?.name ?? "Unknown",
-      action: "delete",
+      action: "archive",
       resource: "client",
       resourceId: client._id.toString(),
       resourceName: client.name,

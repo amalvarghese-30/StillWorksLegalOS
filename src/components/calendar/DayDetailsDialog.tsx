@@ -21,6 +21,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { useDeleteEvent, type CalendarEvent } from "@/services/calendar";
 import { RecordHearingDialog } from "./RecordHearingDialog";
 
@@ -74,12 +84,11 @@ export function DayDetailsDialog({
   onEditEvent,
 }: DayDetailsDialogProps) {
   const [recordingEvent, setRecordingEvent] = useState<CalendarEvent | null>(null);
+  const [confirmDeleteEvent, setConfirmDeleteEvent] = useState<CalendarEvent | null>(null);
   const deleteEvent = useDeleteEvent();
 
   const handleDeleteEvent = (event: CalendarEvent) => {
-    if (window.confirm(`Are you sure you want to delete or cancel "${event.title}"?`)) {
-      deleteEvent.mutate(event._id);
-    }
+    setConfirmDeleteEvent(event);
   };
 
   if (!open || !dateStr) return null;
@@ -276,6 +285,34 @@ export function DayDetailsDialog({
           event={recordingEvent}
         />
       )}
+
+      <AlertDialog
+        open={Boolean(confirmDeleteEvent)}
+        onOpenChange={(val) => !val && setConfirmDeleteEvent(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>SS Associates · LegalOS</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to delete or cancel &ldquo;{confirmDeleteEvent?.title}&rdquo;?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (confirmDeleteEvent) {
+                  deleteEvent.mutate(confirmDeleteEvent._id);
+                  setConfirmDeleteEvent(null);
+                }
+              }}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              Delete / Cancel
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
 }

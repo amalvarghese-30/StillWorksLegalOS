@@ -68,34 +68,36 @@ export function ApprovalRejectModal({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && !isSubmitting && onClose()}>
-      <DialogContent className="sm:max-w-md">
-        <form onSubmit={handleSubmit}>
-          <DialogHeader>
-            <div className={`flex items-center gap-2 ${isApprove ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
-              <span className={`grid size-8 place-items-center rounded-lg ${isApprove ? "bg-emerald-500/10" : "bg-rose-500/10"}`}>
+      <DialogContent className="w-[calc(100vw-2rem)] max-w-md max-h-[90vh] overflow-y-auto overflow-x-hidden">
+        <form onSubmit={handleSubmit} className="min-w-0 space-y-4">
+          <DialogHeader className="min-w-0 text-left">
+            <div className={`flex items-center gap-2 min-w-0 ${isApprove ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
+              <span className={`grid size-8 shrink-0 place-items-center rounded-lg ${isApprove ? "bg-emerald-500/10" : "bg-rose-500/10"}`}>
                 {isApprove ? <CheckCircle2 size={18} /> : <AlertTriangle size={18} />}
               </span>
-              <DialogTitle className="text-lg font-semibold text-foreground">
+              <DialogTitle className="text-lg font-semibold text-foreground break-words">
                 {isApprove ? "Approve Request" : "Request Changes / Reject"}
               </DialogTitle>
             </div>
-            <DialogDescription className="text-xs text-muted-foreground pt-1">
+            <DialogDescription className="text-xs text-muted-foreground pt-1 whitespace-normal break-words">
               {isApprove
                 ? "A compulsory approval remark is required for audit compliance before approving this request."
                 : "Provide feedback or specific instructions so the requester can make necessary corrections."}
             </DialogDescription>
           </DialogHeader>
 
-          <div className="my-4 space-y-3">
-            <div className="rounded-lg border border-border/80 bg-muted/40 p-3 text-xs space-y-1">
-              <div className="flex items-center justify-between text-muted-foreground">
+          <div className="space-y-3 min-w-0">
+            <div className="rounded-lg border border-border/80 bg-muted/40 p-3 text-xs space-y-1.5 min-w-0">
+              <div className="flex items-center justify-between gap-2 text-muted-foreground">
                 <span>Request:</span>
-                <span className="font-medium text-foreground">{item.kind}</span>
+                <span className="font-medium text-foreground text-right break-words">{item.kind}</span>
               </div>
-              <p className="font-semibold text-foreground truncate">{item.title}</p>
-              <div className="flex items-center justify-between text-muted-foreground pt-1 border-t border-border/50">
+              <p className="font-semibold text-foreground break-words whitespace-normal leading-snug">
+                {item.title}
+              </p>
+              <div className="flex items-center justify-between gap-2 text-muted-foreground pt-1 border-t border-border/50">
                 <span>Submitted by:</span>
-                <span className="text-foreground">{item.submittedBy?.name || "Employee"}</span>
+                <span className="text-foreground text-right break-words">{item.submittedBy?.name || "Employee"}</span>
               </div>
             </div>
 
@@ -137,7 +139,7 @@ export function ApprovalRejectModal({
             )}
           </div>
 
-          <DialogFooter className="gap-2 sm:gap-0">
+          <DialogFooter className="flex flex-row items-center justify-end gap-2 pt-2">
             <Button
               type="button"
               variant="outline"

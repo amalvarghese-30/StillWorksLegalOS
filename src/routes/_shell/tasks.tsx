@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import {
   Plus,
   PhoneCall,
@@ -291,18 +291,58 @@ function TasksPage() {
   const navigate = useNavigate();
   const routeSearch = Route.useSearch();
   const { data: deepTaskData } = useTask(routeSearch.taskId);
+  interface SavedTasksViewState {
+    view?: string;
+    dateRange?: string;
+    search?: string;
+    statusFilter?: string;
+    priorityFilter?: string;
+    categoryFilter?: string;
+    selectedStaff?: string[];
+    dueFrom?: string;
+    dueTo?: string;
+    page?: number;
+    scrollY?: number;
+  }
+  const savedTasksState = useMemo((): SavedTasksViewState | null => {
+    try {
+      const raw = sessionStorage.getItem("stillworks_tasks_view_state");
+      return raw ? (JSON.parse(raw) as SavedTasksViewState) : null;
+    } catch {
+      return null;
+    }
+  }, []);
+  const hasExplicitRouteFilters = Boolean(routeSearch.tab || routeSearch.status || routeSearch.search);
+
   const [view, setView] = useState<string>(
-    routeSearch.tab || (routeSearch.status ? "list" : "upcoming"),
+    routeSearch.tab || (routeSearch.status ? "list" : savedTasksState?.view || "upcoming"),
   );
-  const [dateRange, setDateRange] = useState<string>("this_month");
-  const [search, setSearch] = useState(routeSearch.search ?? "");
-  const [statusFilter, setStatusFilter] = useState<string>(routeSearch.status ?? "All");
-  const [priorityFilter, setPriorityFilter] = useState<string>("All");
-  const [categoryFilter, setCategoryFilter] = useState<string>("All");
-  const [selectedStaff, setSelectedStaff] = useState<string[]>([]);
-  const [dueFrom, setDueFrom] = useState("");
-  const [dueTo, setDueTo] = useState("");
-  const [page, setPage] = useState(1);
+  const [dateRange, setDateRange] = useState<string>(savedTasksState?.dateRange || "this_month");
+  const [search, setSearch] = useState(routeSearch.search ?? (!hasExplicitRouteFilters ? savedTasksState?.search ?? "" : ""));
+  const [statusFilter, setStatusFilter] = useState<string>(
+    routeSearch.status ?? (!hasExplicitRouteFilters ? savedTasksState?.statusFilter ?? "All" : "All"),
+  );
+  const [priorityFilter, setPriorityFilter] = useState<string>(
+    !hasExplicitRouteFilters ? savedTasksState?.priorityFilter ?? "All" : "All",
+  );
+  const [categoryFilter, setCategoryFilter] = useState<string>(
+    !hasExplicitRouteFilters ? savedTasksState?.categoryFilter ?? "All" : "All",
+  );
+  const [selectedStaff, setSelectedStaff] = useState<string[]>(
+    !hasExplicitRouteFilters && Array.isArray(savedTasksState?.selectedStaff)
+      ? savedTasksState.selectedStaff
+      : [],
+  );
+  const [dueFrom, setDueFrom] = useState(!hasExplicitRouteFilters ? savedTasksState?.dueFrom ?? "" : "");
+  const [dueTo, setDueTo] = useState(!hasExplicitRouteFilters ? savedTasksState?.dueTo ?? "" : "");
+  const [page, setPage] = useState<number>(
+    !hasExplicitRouteFilters && typeof savedTasksState?.page === "number" ? savedTasksState.page : 1,
+  );
+  const pendingScrollYRef = useRef<number | null>(
+    !hasExplicitRouteFilters && typeof savedTasksState?.scrollY === "number"
+      ? savedTasksState.scrollY
+      : null,
+  );
 
   // Synchronize view and status filter with URL search parameters
   useEffect(() => {
@@ -402,6 +442,66 @@ function TasksPage() {
   ]);
 
   const { data, isLoading, isError, error, refetch, isFetching } = useTasks(apiFilters);
+
+  // Persist view/filters and scroll position so navigating to a record and returning restores state
+  useEffect(() => {
+    try {
+      const existingRaw = sessionStorage.getItem("stillworks_tasks_view_state");
+      const existing = existingRaw ? (JSON.parse(existingRaw) as Record<string, any>) : {};
+      sessionStorage.setItem(
+        "stillworks_tasks_view_state",
+        JSON.stringify({
+          ...existing,
+          view,
+          dateRange,
+          search,
+          statusFilter,
+          priorityFilter,
+          categoryFilter,
+          selectedStaff,
+          dueFrom,
+          dueTo,
+          page,
+        }),
+      );
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [view, dateRange, search, statusFilter, priorityFilter, categoryFilter, selectedStaff, dueFrom, dueTo, page]);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const handleScroll = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        try {
+          const existingRaw = sessionStorage.getItem("stillworks_tasks_view_state");
+          const existing = existingRaw ? (JSON.parse(existingRaw) as Record<string, any>) : {};
+          sessionStorage.setItem(
+            "stillworks_tasks_view_state",
+            JSON.stringify({ ...existing, scrollY: window.scrollY }),
+          );
+        } catch {
+          // ignore
+        }
+      }, 120);
+    };
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => {
+      if (timer) clearTimeout(timer);
+      window.removeEventListener("scroll", handleScroll);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isLoading && pendingScrollYRef.current !== null) {
+      const targetY = pendingScrollYRef.current;
+      pendingScrollYRef.current = null;
+      requestAnimationFrame(() => {
+        window.scrollTo({ top: targetY, behavior: "auto" });
+      });
+    }
+  }, [isLoading]);
   const { data: empData } = useEmployees();
   const employees = empData?.employees ?? [];
   const { data: clientsData } = useClients({ limit: 1000 });

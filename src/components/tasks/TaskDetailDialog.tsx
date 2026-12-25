@@ -73,6 +73,7 @@ import {
   MessageSquare,
   Check,
   Pencil,
+  ExternalLink,
 } from "lucide-react";
 
 // Decomposed Subcomponents
@@ -514,6 +515,7 @@ function TaskDetailDialogInner({
       queryClient.invalidateQueries({ queryKey: taskKeys.all });
       queryClient.invalidateQueries({ queryKey: taskKeys.options });
       toast.success("Task details saved successfully!");
+      onClose();
     } catch (err) {
       console.error("Failed to save task details:", err);
       toast.error(err instanceof Error ? err.message : "Failed to update task");
@@ -548,11 +550,23 @@ function TaskDetailDialogInner({
         text: item.text,
         itemText: item.text,
       });
-      if (res?.task?.checklist) {
-        setLiveChecklist(res.task.checklist);
-      }
-      if (nextDone && doneCount + 1 === total) {
-        toast.success("All checklist items completed!");
+      if (res?.task) {
+        queryClient.setQueryData(taskKeys.detail(activeTask._id), { task: res.task });
+        queryClient.invalidateQueries({ queryKey: taskKeys.all });
+        if (res.task.checklist) {
+          setLiveChecklist(res.task.checklist);
+        }
+        if (res.task.status !== activeTask.status) {
+          toast.success(
+            res.task.status === "completed"
+              ? "All checklist items completed — task marked Completed!"
+              : res.task.status === "pending_approval"
+              ? "All checklist items completed — submitted for Admin Approval!"
+              : `Task status updated to ${res.task.status}`,
+          );
+        } else if (nextDone && doneCount + 1 === total) {
+          toast.success("All checklist items completed!");
+        }
       }
     } catch (err) {
       console.error("Failed to toggle checklist item:", err);
@@ -956,6 +970,26 @@ function TaskDetailDialogInner({
             </div>
 
             <div className="flex items-center gap-2">
+              {activeTask?._id && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    const routePath = `/tasks?taskId=${activeTask._id}`;
+                    if (window.electronAPI?.openInNewWindow) {
+                      void window.electronAPI.openInNewWindow(routePath);
+                    } else {
+                      window.open(`#${routePath}`, "_blank", "noopener");
+                    }
+                  }}
+                  className="h-8 gap-1.5 rounded-lg text-xs font-medium cursor-pointer"
+                  title="Open this task in a new window"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Open in New Window</span>
+                </Button>
+              )}
               <Button
                 type="button"
                 variant="ghost"

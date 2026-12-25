@@ -109,10 +109,10 @@ function startServer(): Promise<void> {
   return Promise.resolve();
 }
 
-function createWindow(): BrowserWindow {
+function createWindow(options?: { isChild?: boolean }): BrowserWindow {
   const win = new BrowserWindow({
-    width: 1400,
-    height: 900,
+    width: options?.isChild ? 1240 : 1400,
+    height: options?.isChild ? 820 : 900,
     minWidth: 960,
     minHeight: 640,
     title: "SS Associates Legal-Tech LLP",
@@ -213,14 +213,16 @@ function createWindow(): BrowserWindow {
     }
   });
 
-  // Hide window instead of closing so background reminders and tray remain active
-  win.on("close", (event) => {
-    if (!isQuitting) {
-      event.preventDefault();
-      win.hide();
-      return false;
-    }
-  });
+  if (!options?.isChild) {
+    // Hide window instead of closing so background reminders and tray remain active
+    win.on("close", (event) => {
+      if (!isQuitting) {
+        event.preventDefault();
+        win.hide();
+        return false;
+      }
+    });
+  }
 
   win.once("ready-to-show", () => {
     win.show();
@@ -232,7 +234,7 @@ function createWindow(): BrowserWindow {
 // ---------------------------------------------------------------------------
 // Dev-mode loader with retry loop (tries port 5174 and 5173)
 // ---------------------------------------------------------------------------
-async function loadDevWithRetry(win: BrowserWindow): Promise<void> {
+async function loadDevWithRetry(win: BrowserWindow, hashRoute?: string): Promise<void> {
   const candidateUrls = [
     process.env.VITE_DEV_SERVER_URL,
     DEV_URL,
@@ -251,7 +253,8 @@ async function loadDevWithRetry(win: BrowserWindow): Promise<void> {
         });
         clearTimeout(timeout);
         if (res.ok) {
-          await win.loadURL(url);
+          const targetUrl = hashRoute ? `${url}/#${hashRoute}` : url;
+          await win.loadURL(targetUrl);
           return;
         }
       } catch {
@@ -425,9 +428,10 @@ function assertTrustedIpcSender(event: Electron.IpcMainInvokeEvent): void {
     throw new Error("Unauthorized IPC invocation: missing sender");
   }
 
-  // 2. Sender matches application window
-  if (mainWindow && event.sender !== mainWindow.webContents) {
-    throw new Error("Unauthorized IPC invocation: sender does not match main window");
+  // 2. Sender matches an active application window
+  const appWindows = BrowserWindow.getAllWindows();
+  if (appWindows.length > 0 && !appWindows.some((w) => w.webContents === event.sender)) {
+    throw new Error("Unauthorized IPC invocation: sender does not match an active application window");
   }
 
   // 3. Sender is top-level main frame
@@ -624,6 +628,31 @@ ipcMain.handle("shell:openExternal", async (event: Electron.IpcMainInvokeEvent, 
     return { success: true };
   } catch (err) {
     console.error("[IPC shell:openExternal] Error:", err);
+    return { success: false, error: (err as Error).message };
+  }
+});
+
+// Open an in-app hash route in a new child window
+ipcMain.handle("window:openRoute", async (event: Electron.IpcMainInvokeEvent, routePath: unknown) => {
+  assertTrustedIpcSender(event);
+  try {
+    if (typeof routePath !== "string" || !routePath.trim()) {
+      return { success: false, error: "Invalid route path" };
+    }
+    const cleanRoute = routePath.trim().replace(/^#/, "");
+    if (!cleanRoute.startsWith("/")) {
+      return { success: false, error: "Route path must start with '/'" };
+    }
+    const childWin = createWindow({ isChild: true });
+    if (isDev) {
+      await loadDevWithRetry(childWin, cleanRoute);
+    } else {
+      const indexPath = path.join(__dirname, "..", "dist", "index.html");
+      await childWin.loadFile(indexPath, { hash: cleanRoute });
+    }
+    return { success: true };
+  } catch (err) {
+    console.error("[IPC window:openRoute] Error:", err);
     return { success: false, error: (err as Error).message };
   }
 });

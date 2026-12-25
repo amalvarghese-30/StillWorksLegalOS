@@ -12,6 +12,8 @@ export type AuditAction =
   | "create"
   | "update"
   | "delete"
+  | "archive"
+  | "restore"
   | "reschedule"
   | "approve"
   | "reject"
@@ -132,6 +134,8 @@ const AuditLogSchema = new Schema<IAuditLog>(
         "create",
         "update",
         "delete",
+        "archive",
+        "restore",
         "reschedule",
         "approve",
         "reject",

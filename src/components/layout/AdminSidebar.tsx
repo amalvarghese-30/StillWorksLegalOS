@@ -153,7 +153,10 @@ export function AdminSidebar({ onNavigate }: { onNavigate?: () => void }) {
         </p>
         <ul className="space-y-1">
           {visibleFirmNav.map((item) => {
-            const active = pathname === item.to || pathname.startsWith(item.to);
+            const active =
+              item.to === "/"
+                ? pathname === "/"
+                : pathname === item.to || pathname.startsWith(`${item.to}/`);
             return (
               <li key={item.to}>
                 <Link

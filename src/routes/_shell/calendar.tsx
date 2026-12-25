@@ -96,6 +96,13 @@ function CalendarPage() {
   const [filterEmployee, setFilterEmployee] = useState("all");
   const [showScheduleDialog, setShowScheduleDialog] = useState(false);
   const [selectedDate, setSelectedDate] = useState<string | null>(routeSearch.date || null);
+  const [focusDate, setFocusDate] = useState<Date>(() => {
+    if (routeSearch.date) {
+      const parsed = new Date(routeSearch.date);
+      if (!Number.isNaN(parsed.getTime())) return parsed;
+    }
+    return new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  });
   const [initialScheduleDate, setInitialScheduleDate] = useState<string | undefined>(undefined);
   const [eventToEdit, setEventToEdit] = useState<CalendarEvent | null>(null);
 
@@ -163,17 +170,34 @@ function CalendarPage() {
     "July", "August", "September", "October", "November", "December",
   ];
 
-  const prevMonth = () => {
-    if (currentMonth === 0) { setCurrentMonth(11); setCurrentYear((y) => y - 1); }
-    else { setCurrentMonth((m) => m - 1); }
+  const syncFocus = (d: Date) => {
+    setFocusDate(d);
+    setCurrentYear(d.getFullYear());
+    setCurrentMonth(d.getMonth());
   };
-  const nextMonth = () => {
-    if (currentMonth === 11) { setCurrentMonth(0); setCurrentYear((y) => y + 1); }
-    else { setCurrentMonth((m) => m + 1); }
+
+  const prevPeriod = () => {
+    if (view === "Week") {
+      syncFocus(new Date(focusDate.getFullYear(), focusDate.getMonth(), focusDate.getDate() - 7));
+    } else if (view === "Day") {
+      syncFocus(new Date(focusDate.getFullYear(), focusDate.getMonth(), focusDate.getDate() - 1));
+    } else {
+      const d = new Date(currentYear, currentMonth - 1, 1);
+      syncFocus(d);
+    }
+  };
+  const nextPeriod = () => {
+    if (view === "Week") {
+      syncFocus(new Date(focusDate.getFullYear(), focusDate.getMonth(), focusDate.getDate() + 7));
+    } else if (view === "Day") {
+      syncFocus(new Date(focusDate.getFullYear(), focusDate.getMonth(), focusDate.getDate() + 1));
+    } else {
+      const d = new Date(currentYear, currentMonth + 1, 1);
+      syncFocus(d);
+    }
   };
   const goToday = () => {
-    setCurrentMonth(today.getMonth());
-    setCurrentYear(today.getFullYear());
+    syncFocus(new Date(today.getFullYear(), today.getMonth(), today.getDate()));
   };
 
   const firstDay = new Date(currentYear, currentMonth, 1);
@@ -215,14 +239,40 @@ function CalendarPage() {
     })
     .sort((a, b) => new Date(a.start).getTime() - new Date(b.start).getTime());
 
-  const hearingCount = agendaEvents.filter((e) => e.type === "hearing").length;
+  const hearingCount = agendaEvents.filter(
+    (e) => e.type === "hearing" && e.hearingStatus !== "cancelled"
+  ).length;
+
+  // Week days (Mon - Sun) for focusDate
+  const weekDays = useMemo(() => {
+    const dayOfWeek = focusDate.getDay();
+    const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+    const monday = new Date(focusDate.getFullYear(), focusDate.getMonth(), focusDate.getDate() + mondayOffset);
+    return Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i);
+      return {
+        date: d,
+        dateStr: getLocalDateKey(d),
+        dayNum: d.getDate(),
+        weekday: WEEKDAYS[i]!,
+      };
+    });
+  }, [focusDate]);
+
+  const focusDateStr = getLocalDateKey(focusDate);
+  const headerTitle =
+    view === "Week"
+      ? `${weekDays[0]!.date.toLocaleDateString("en-IN", { day: "numeric", month: "short" })} – ${weekDays[6]!.date.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}`
+      : view === "Day"
+      ? focusDate.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" })
+      : `${monthNames[currentMonth]} ${currentYear}`;
 
   return (
     <div>
       <PageHeader
         breadcrumb={[{ label: "SS Associates", to: "/" }, { label: "Calendar" }]}
-        title={`${monthNames[currentMonth]} ${currentYear}`}
-        subtitle={`${events.length} events · ${hearingCount} hearings this month`}
+        title={headerTitle}
+        subtitle={`${events.filter((e) => e.hearingStatus !== "cancelled").length} active events · ${hearingCount} hearings this month`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-muted/50 px-3 py-1 text-caption font-medium">
@@ -276,9 +326,9 @@ function CalendarPage() {
         </label>
 
         <div className="flex items-center gap-2 self-end sm:self-auto">
-          <Button variant="outline" size="sm" className="rounded-md h-9 px-2.5" onClick={prevMonth} aria-label="Previous month"><ChevronLeft size={16} /></Button>
+          <Button variant="outline" size="sm" className="rounded-md h-9 px-2.5" onClick={prevPeriod} aria-label={`Previous ${view.toLowerCase()}`}><ChevronLeft size={16} /></Button>
           <Button variant="outline" size="sm" className="rounded-md h-9 px-3 text-xs" onClick={goToday}>Today</Button>
-          <Button variant="outline" size="sm" className="rounded-md h-9 px-2.5" onClick={nextMonth} aria-label="Next month"><ChevronRight size={16} /></Button>
+          <Button variant="outline" size="sm" className="rounded-md h-9 px-2.5" onClick={nextPeriod} aria-label={`Next ${view.toLowerCase()}`}><ChevronRight size={16} /></Button>
         </div>
       </div>
 
@@ -362,6 +412,147 @@ function CalendarPage() {
                 </ol>
               )}
             </div>
+          ) : view === "Week" ? (
+            <div className="rounded-lg border border-border bg-card p-3 sm:p-5 shadow-soft">
+              <div className="grid grid-cols-1 md:grid-cols-7 gap-3">
+                {weekDays.map((wd) => {
+                  const isToday = wd.dateStr === todayStr;
+                  const wEvents = (eventsByDayKey[wd.dateStr] ?? []).slice().sort(
+                    (a, b) => new Date(a.start).getTime() - new Date(b.start).getTime()
+                  );
+                  return (
+                    <div
+                      key={wd.dateStr}
+                      onClick={() => setSelectedDate(wd.dateStr)}
+                      className={`min-h-[140px] md:min-h-[260px] rounded-lg border p-2.5 cursor-pointer transition-colors ${
+                        isToday ? "border-primary bg-primary/5" : "border-border bg-background/50 hover:border-primary/40"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between pb-2 mb-2 border-b border-border/60">
+                        <span className="text-xs font-semibold uppercase text-muted-foreground">
+                          {wd.weekday}
+                        </span>
+                        <span
+                          className={`num inline-flex size-6 items-center justify-center rounded-full text-xs font-semibold ${
+                            isToday ? "gradient-primary text-primary-foreground" : "text-foreground"
+                          }`}
+                        >
+                          {wd.dayNum}
+                        </span>
+                      </div>
+                      <div className="space-y-1.5">
+                        {wEvents.length === 0 ? (
+                          <p className="text-[11px] text-muted-foreground/60 py-2 text-center">No events</p>
+                        ) : (
+                          wEvents.map((e) => {
+                            const isCancelled = e.hearingStatus === "cancelled";
+                            const timeLabel = e.allDay
+                              ? "All day"
+                              : new Date(e.start).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true });
+                            return (
+                              <button
+                                key={e._id}
+                                type="button"
+                                onClick={(ev) => {
+                                  ev.stopPropagation();
+                                  handleEditEvent(e);
+                                }}
+                                title={`${timeLabel} — ${e.title}`}
+                                className={`w-full text-left rounded-md px-2 py-1.5 text-[11px] font-medium transition-colors ${
+                                  isCancelled
+                                    ? "line-through opacity-60 bg-muted/60 text-muted-foreground border border-border"
+                                    : getEventCls(e.type)
+                                }`}
+                              >
+                                <span className="block text-[10px] opacity-80">{timeLabel}</span>
+                                <span className="block truncate">{e.title}</span>
+                              </button>
+                            );
+                          })
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ) : view === "Day" ? (
+            <div className="rounded-lg border border-border bg-card p-4 sm:p-6 shadow-soft space-y-4">
+              <div className="flex items-center justify-between border-b border-border/60 pb-3">
+                <div>
+                  <h3 className="text-sm font-semibold text-foreground">
+                    {focusDate.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
+                  </h3>
+                  <p className="text-xs text-muted-foreground">
+                    {(eventsByDayKey[focusDateStr] ?? []).length} scheduled item(s)
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => handleScheduleForDate(focusDateStr)}
+                  className="gradient-primary text-primary-foreground rounded-md text-xs"
+                >
+                  <Plus size={14} className="mr-1" /> Schedule for this day
+                </Button>
+              </div>
+              {(() => {
+                const dayList = (eventsByDayKey[focusDateStr] ?? []).slice().sort(
+                  (a, b) => new Date(a.start).getTime() - new Date(b.start).getTime()
+                );
+                if (dayList.length === 0) {
+                  return (
+                    <div className="py-12 text-center">
+                      <CalendarDays size={32} strokeWidth={1.5} className="mx-auto text-muted-foreground/40" />
+                      <p className="mt-3 text-helper text-muted-foreground">No events scheduled for this day</p>
+                    </div>
+                  );
+                }
+                return (
+                  <div className="space-y-2.5">
+                    {dayList.map((e) => {
+                      const isCancelled = e.hearingStatus === "cancelled";
+                      const startStr = e.allDay
+                        ? "All day"
+                        : new Date(e.start).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true });
+                      const endStr =
+                        !e.allDay && e.end
+                          ? new Date(e.end).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true })
+                          : "";
+                      return (
+                        <div
+                          key={e._id}
+                          onClick={() => handleEditEvent(e)}
+                          className={`flex items-center justify-between gap-3 rounded-lg border p-3.5 cursor-pointer transition-colors hover:border-primary/40 ${
+                            isCancelled ? "opacity-60 bg-muted/40 border-border" : "bg-background/60 border-border"
+                          }`}
+                        >
+                          <div className="min-w-0 space-y-0.5">
+                            <p className={`text-sm font-semibold text-foreground break-words ${isCancelled ? "line-through text-muted-foreground" : ""}`}>
+                              {e.title}
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              {startStr}{endStr ? ` – ${endStr}` : ""}
+                              {e.description ? ` · ${e.description}` : ""}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            {isCancelled && (
+                              <span className="rounded-pill bg-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground border border-border">
+                                Cancelled
+                              </span>
+                            )}
+                            <span className={`rounded-pill px-2 py-0.5 text-caption font-medium ${getEventCls(e.type)}`}>
+                              {e.type.replace("_", " ")}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
+            </div>
           ) : (
             <div className="rounded-lg border border-border bg-card p-2 sm:p-6 shadow-soft">
               <div className="grid grid-cols-7 gap-1 sm:gap-2 pb-2 sm:pb-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider text-center">
@@ -406,11 +597,30 @@ function CalendarPage() {
 
                       {/* Desktop event pills */}
                       <div className="hidden sm:block mt-1.5 space-y-1">
-                        {dayEvents.slice(0, 3).map((e) => (
-                          <p key={e._id} className={`truncate rounded-sm px-1.5 py-0.5 text-[12px] font-medium leading-tight ${getEventCls(e.type)}`}>
-                            {e.allDay ? e.title : `${new Date(e.start).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }).slice(0, 5)} ${e.title}`}
-                          </p>
-                        ))}
+                        {dayEvents.slice(0, 3).map((e) => {
+                          const isCancelled = e.hearingStatus === "cancelled";
+                          const pillText = e.allDay
+                            ? e.title
+                            : `${new Date(e.start).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }).slice(0, 5)} ${e.title}`;
+                          const tooltipText = [
+                            pillText,
+                            e.clientName ? `Client: ${e.clientName}` : "",
+                            isCancelled ? "(Cancelled)" : "",
+                          ].filter(Boolean).join(" · ");
+                          return (
+                            <p
+                              key={e._id}
+                              title={tooltipText}
+                              className={`truncate rounded-sm px-1.5 py-0.5 text-[12px] font-medium leading-tight ${
+                                isCancelled
+                                  ? "line-through opacity-55 bg-muted/60 text-muted-foreground border border-border/60"
+                                  : getEventCls(e.type)
+                              }`}
+                            >
+                              {pillText}
+                            </p>
+                          );
+                        })}
                         {dayEvents.length > 3 && (
                           <p className="truncate rounded-sm px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
                             +{dayEvents.length - 3} more

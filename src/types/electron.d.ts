@@ -23,6 +23,7 @@ export interface ElectronAPI {
   setNotificationsPaused?: (paused: boolean) => Promise<{ success: boolean; paused: boolean }>;
   openExternal?: (url: string) => Promise<{ success: boolean; error?: string }>;
   openPath?: (path: string) => Promise<{ success: boolean; error?: string }>;
+  openInNewWindow?: (routePath: string) => Promise<{ success: boolean; error?: string }>;
   saveFile?: (options: {
     defaultFilename: string;
     buffer: Uint8Array | number[];

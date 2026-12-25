@@ -425,24 +425,30 @@ export function AdminApprovalQueue() {
                               DELETION
                             </span>
                           )}
-                          {item.taskDetails?.priority && (
-                            <span
-                              className={cn(
-                                "text-[10px] font-semibold px-1.5 py-0.5 rounded shrink-0",
-                                item.taskDetails.priority === "High"
-                                  ? "bg-rose-500/10 text-rose-600 dark:text-rose-400"
-                                  : item.taskDetails.priority === "Medium"
-                                  ? "bg-amber-500/10 text-amber-600 dark:text-amber-400"
-                                  : "bg-slate-500/10 text-slate-600 dark:text-slate-400"
-                              )}
-                            >
-                              {item.taskDetails.priority}
-                            </span>
-                          )}
+                          {(() => {
+                            const rawPrio = item.priority || item.taskDetails?.priority;
+                            if (!rawPrio) return null;
+                            const prioLabel =
+                              rawPrio.charAt(0).toUpperCase() + rawPrio.slice(1).toLowerCase();
+                            return (
+                              <span
+                                className={cn(
+                                  "text-[10px] font-semibold px-1.5 py-0.5 rounded shrink-0",
+                                  prioLabel === "Urgent" || prioLabel === "High"
+                                    ? "bg-rose-500/10 text-rose-700 dark:text-rose-400"
+                                    : prioLabel === "Medium"
+                                    ? "bg-amber-500/10 text-amber-700 dark:text-amber-400"
+                                    : "bg-slate-500/10 text-slate-700 dark:text-slate-300"
+                                )}
+                              >
+                                {prioLabel}
+                              </span>
+                            );
+                          })()}
                         </div>
 
                         {/* Downward Row Metadata: Case, Client, Submitter */}
-                        <div className="flex items-center gap-2.5 flex-wrap mt-1 text-[11px] text-muted-foreground">
+                        <div className="flex items-center gap-2.5 flex-wrap mt-1 text-xs text-foreground/75">
                           {caseDisplay && (
                             <span className="inline-flex items-center gap-1 font-medium text-foreground/80 bg-muted/60 dark:bg-muted/40 px-2 py-0.5 rounded border border-border/40 max-w-[240px] truncate" title={caseDisplay}>
                               <Briefcase size={11} className="text-primary shrink-0" />

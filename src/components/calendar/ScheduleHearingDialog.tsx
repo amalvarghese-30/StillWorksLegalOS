@@ -15,6 +15,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 // ---------------------------------------------------------------------------
 // Props
@@ -84,6 +94,8 @@ export function ScheduleHearingDialog({ open, onClose, initialDate, eventToEdit 
   const [allDay, setAllDay] = useState(false);
   const [caseId, setCaseId] = useState("");
   const [assignedStaffId, setAssignedStaffId] = useState("");
+  const [timeError, setTimeError] = useState<string | null>(null);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
   useEffect(() => {
     if (eventToEdit) {
@@ -112,18 +124,23 @@ export function ScheduleHearingDialog({ open, onClose, initialDate, eventToEdit 
 
   const handleDelete = () => {
     if (!eventToEdit) return;
-    if (window.confirm(`Are you sure you want to delete or cancel "${eventToEdit.title}"?`)) {
-      deleteEvent.mutate(eventToEdit._id, {
-        onSuccess: () => {
-          onClose();
-        },
-      });
-    }
+    setShowDeleteConfirm(true);
+  };
+
+  const confirmDelete = () => {
+    if (!eventToEdit) return;
+    deleteEvent.mutate(eventToEdit._id, {
+      onSuccess: () => {
+        setShowDeleteConfirm(false);
+        onClose();
+      },
+    });
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim() || !startDate) return;
+    setTimeError(null);
 
     let startIso: string;
     let endIso: string | undefined = undefined;
@@ -134,17 +151,28 @@ export function ScheduleHearingDialog({ open, onClose, initialDate, eventToEdit 
       startIso = new Date(sYear, sMonth - 1, sDay, 0, 0, 0, 0).toISOString();
       if (endDate) {
         const [eYear, eMonth, eDay] = endDate.split("-").map(Number);
-        endIso = new Date(eYear, eMonth - 1, eDay, 23, 59, 59, 999).toISOString();
+        const endD = new Date(eYear, eMonth - 1, eDay, 23, 59, 59, 999);
+        if (endD < new Date(sYear, sMonth - 1, sDay, 0, 0, 0, 0)) {
+          setTimeError("End date must be on or after start date.");
+          return;
+        }
+        endIso = endD.toISOString();
       }
     } else {
       const [sYear, sMonth, sDay] = startDate.split("-").map(Number);
       const [sHour, sMinute] = (startTime || "10:30").split(":").map(Number);
-      startIso = new Date(sYear, sMonth - 1, sDay, sHour, sMinute, 0, 0).toISOString();
+      const startObj = new Date(sYear, sMonth - 1, sDay, sHour, sMinute, 0, 0);
+      startIso = startObj.toISOString();
 
       const effectiveEndDate = endDate || startDate;
       const [eYear, eMonth, eDay] = effectiveEndDate.split("-").map(Number);
       const [eHour, eMinute] = (endTime || "11:30").split(":").map(Number);
-      endIso = new Date(eYear, eMonth - 1, eDay, eHour, eMinute, 0, 0).toISOString();
+      const endObj = new Date(eYear, eMonth - 1, eDay, eHour, eMinute, 0, 0);
+      if (endObj <= startObj) {
+        setTimeError("End time must be after start time.");
+        return;
+      }
+      endIso = endObj.toISOString();
     }
 
     const payload: CreateEventPayload = {
@@ -189,6 +217,7 @@ export function ScheduleHearingDialog({ open, onClose, initialDate, eventToEdit 
   const isPending = createEvent.isPending || updateEvent.isPending || deleteEvent.isPending;
 
   return (
+    <>
     <Dialog open={open} onOpenChange={onClose}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
@@ -315,12 +344,18 @@ export function ScheduleHearingDialog({ open, onClose, initialDate, eventToEdit 
                     id="event-end-time"
                     type="time"
                     value={endTime}
-                    onChange={(e) => setEndTime(e.target.value)}
-                    className="h-11 rounded-md"
+                    onChange={(e) => {
+                      setEndTime(e.target.value);
+                      if (timeError) setTimeError(null);
+                    }}
+                    className={`h-11 rounded-md ${timeError ? "border-destructive focus-visible:ring-destructive" : ""}`}
                   />
                 </div>
               )}
             </div>
+            {timeError && (
+              <p className="text-xs font-medium text-destructive">{timeError}</p>
+            )}
           </div>
 
           {/* ── Linked case ── */}
@@ -396,5 +431,26 @@ export function ScheduleHearingDialog({ open, onClose, initialDate, eventToEdit 
         </form>
       </DialogContent>
     </Dialog>
+
+    <AlertDialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>SS Associates · LegalOS</AlertDialogTitle>
+          <AlertDialogDescription>
+            Are you sure you want to delete or cancel &ldquo;{eventToEdit?.title}&rdquo;?
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction
+            onClick={confirmDelete}
+            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+          >
+            Delete / Cancel
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+    </>
   );
 }

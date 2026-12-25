@@ -59,6 +59,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { MobileSectionNav } from "@/components/layout/MobileSectionNav";
+import { RecordNavBar } from "@/components/common/RecordNavBar";
 import {
   useClient,
   useUpdateClient,
@@ -760,6 +761,11 @@ function ClientProfile() {
           className="mb-4"
         />
       )}
+      <RecordNavBar
+        fallbackTo="/clients"
+        fallbackLabel="All Clients"
+        newWindowRoute={`/clients/${clientId}`}
+      />
       <PageHeader
         breadcrumb={[
           { label: "SS Associates", to: "/" },
@@ -802,14 +808,36 @@ function ClientProfile() {
               <Edit3 size={15} strokeWidth={1.75} />
               Edit Client
             </Button>
-            <Button
-              variant="outline"
-              className="rounded-md text-amber-600 hover:bg-amber-500/10 hover:text-amber-700 hover:border-amber-500/30"
-              onClick={() => setShowDeleteConfirm(true)}
-            >
-              <Archive size={15} strokeWidth={1.75} />
-              Archive Client
-            </Button>
+            {record.tag === "Archived" ? (
+              <Button
+                variant="outline"
+                className="rounded-md text-emerald-600 hover:bg-emerald-500/10 hover:text-emerald-700 hover:border-emerald-500/30"
+                disabled={updateClient.isPending}
+                onClick={async () => {
+                  try {
+                    await updateClient.mutateAsync({
+                      id: record._id,
+                      data: { tag: "Active" },
+                    });
+                    toast.success(`Client "${record.name}" restored to Active`);
+                  } catch {
+                    toast.error("Failed to restore client");
+                  }
+                }}
+              >
+                <Archive size={15} strokeWidth={1.75} />
+                {updateClient.isPending ? "Restoring…" : "Restore Client"}
+              </Button>
+            ) : (
+              <Button
+                variant="outline"
+                className="rounded-md text-amber-600 hover:bg-amber-500/10 hover:text-amber-700 hover:border-amber-500/30"
+                onClick={() => setShowDeleteConfirm(true)}
+              >
+                <Archive size={15} strokeWidth={1.75} />
+                Archive Client
+              </Button>
+            )}
             {isAdmin && (
               <Button
                 variant="outline"

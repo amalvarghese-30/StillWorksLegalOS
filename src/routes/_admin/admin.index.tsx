@@ -104,7 +104,7 @@ export function AdminDashboard() {
       />
 
       {/* Operational Center: Approval Queue (60%) & Team Capacity (40%) */}
-      <div className="grid gap-6 grid-cols-1 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+      <div className="grid gap-6 grid-cols-1 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] items-start">
         <AdminApprovalQueue />
         <AdminTeamCapacity />
       </div>

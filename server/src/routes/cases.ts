@@ -214,7 +214,9 @@ async function syncCaseNextHearingToCalendar({
   const clientId = rawClientId ? new mongoose.Types.ObjectId(String(rawClientId)) : null;
 
   const eventTitle = `Hearing: ${caseRecord.number || "Case"} — ${caseRecord.title}`;
-  const eventDesc = `Court hearing for matter ${caseRecord.number || ""}. Court: ${caseRecord.court || "Court"}${caseRecord.judge ? `, Judge: ${caseRecord.judge}` : ""}.`;
+  const courtPart = caseRecord.court && caseRecord.court.trim() ? ` Court: ${caseRecord.court.trim()}.` : "";
+  const judgePart = caseRecord.judge && caseRecord.judge.trim() ? ` Judge: ${caseRecord.judge.trim()}.` : "";
+  const eventDesc = `Court hearing for matter ${caseRecord.number || ""}.${courtPart}${judgePart}`;
 
   // Look for canonical upcoming hearing event, or latest hearing event linked to this case
   let existingCanonical = await CalendarEvent.findOne({
@@ -2325,6 +2327,9 @@ router.delete("/:id", requireResourceAccess("case"), async (req: Request, res: R
       res.status(404).json({ message: "Case not found" });
       return;
     }
+
+    await CalendarEvent.deleteMany({ caseId: record._id });
+    await HearingRecord.deleteMany({ caseId: record._id });
 
     await AuditLog.logWithActivity(
       {

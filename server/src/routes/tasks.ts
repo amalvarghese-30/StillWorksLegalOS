@@ -1761,6 +1761,9 @@ async function handleUpdateTask(req: Request, res: Response) {
         });
         if (allDone && originalTask.status !== "completed" && originalTask.status !== "pending_approval") {
           updates["status"] = req.user!.role === "admin" ? "completed" : "pending_approval";
+          diffs.push(
+            `Status automatically changed from "${originalTask.status}" to "${updates["status"]}" (all checklist items completed)`,
+          );
         }
       }
     }
@@ -2615,6 +2618,18 @@ router.patch("/:taskId/checklist/:itemId", requireResourceAccess("task", "taskId
       const deadlineStr = task.deadline ? new Date(task.deadline).toLocaleDateString() : "No deadline";
       const completedBy = req.user?.name ?? "Staff Member";
       const isPendingApproval = task.status === "pending_approval";
+
+      await AuditLog.create({
+        userId: req.userId,
+        userName: completedBy,
+        action: "update",
+        resource: "task",
+        resourceId: task._id.toString(),
+        resourceName: task.title,
+        details: `Status automatically changed to "${task.status}" (all checklist items completed)`,
+        ip: req.ip,
+        userAgent: req.headers["user-agent"],
+      });
 
       // 1. Notify all Admins with full task details
       const admins = await User.find({ role: "admin" }).select("_id");

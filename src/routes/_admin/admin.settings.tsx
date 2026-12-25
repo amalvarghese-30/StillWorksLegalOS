@@ -426,8 +426,8 @@ function SettingsPage() {
                   </div>
                 </form>
               ) : tab === "firm" ? (
-                <form className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5 w-full min-w-0" onSubmit={handleFirmSave}>
-                  <div className="space-y-2 w-full min-w-0 sm:col-span-1">
+                <form className="grid grid-cols-1 gap-4 sm:gap-5 w-full min-w-0" onSubmit={handleFirmSave}>
+                  <div className="space-y-2 w-full min-w-0">
                     <Label className="text-helper font-medium">Firm name</Label>
                     <Input
                       value={firmName}
@@ -436,35 +436,7 @@ function SettingsPage() {
                       className="h-11 sm:h-12 rounded-md w-full"
                     />
                   </div>
-                  <div className="space-y-2 w-full min-w-0 sm:col-span-1">
-                    <Label className="text-helper font-medium">Bar registration</Label>
-                    <Input
-                      value={firmBarRegistration}
-                      onChange={(e) => setFirmBarRegistration(e.target.value)}
-                      placeholder="e.g. MAH/1234/2018"
-                      className="h-11 sm:h-12 rounded-md w-full"
-                    />
-                  </div>
-                  <div className="space-y-2 w-full min-w-0 sm:col-span-2">
-                    <Label className="text-helper font-medium">Primary court</Label>
-                    <Input
-                      value={firmPrimaryCourt}
-                      onChange={(e) => setFirmPrimaryCourt(e.target.value)}
-                      placeholder="e.g. High Court of Judicature at Bombay"
-                      className="h-11 sm:h-12 rounded-md w-full"
-                    />
-                  </div>
-                  <div className="space-y-2 w-full min-w-0 sm:col-span-2">
-                    <Label className="text-helper font-medium">Office address</Label>
-                    <Textarea
-                      value={firmAddress}
-                      onChange={(e) => setFirmAddress(e.target.value)}
-                      placeholder="Building name, Chamber/Suite number, Street, City, State, PIN"
-                      rows={3}
-                      className="min-h-[88px] rounded-md w-full resize-y text-sm p-3"
-                    />
-                  </div>
-                  <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:col-span-2 pt-2 border-t border-border/50 w-full">
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-3 pt-2 border-t border-border/50 w-full">
                     <Button
                       type="submit"
                       disabled={updateFirm.isPending}

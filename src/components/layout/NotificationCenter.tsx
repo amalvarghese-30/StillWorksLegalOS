@@ -413,31 +413,44 @@ export function NotificationCenter() {
 
   // Filtered notifications
   const filteredNotifications = notifications.filter((n) => {
+    const isChatNotif =
+      n.type === "COMMENT_MENTION" ||
+      n.relatedModel === "ChatGroup" ||
+      (n.type === "CUSTOM" && Boolean(n.metadata?.["groupType"]));
+    const isApprovalNotif =
+      n.type === "APPROVAL_REQUEST" ||
+      n.type === "TASK_APPROVAL_REQUIRED" ||
+      n.type === "TASK_REJECTED" ||
+      n.relatedModel === "ApprovalRequest" ||
+      Boolean(
+        n.metadata?.["approvalId"] ||
+          n.metadata?.["approvalRequestId"] ||
+          n.metadata?.["approvalType"]
+      );
+    const isCallReminderNotif =
+      (n.type === "CUSTOM" && !n.metadata?.["groupType"]) ||
+      String(n.title || "").toLowerCase().includes("call reminder");
+
     if (tab === "unread") return !n.read;
     if (tab === "tasks") {
       return (
-        n.type === "TASK_ASSIGNED" ||
-        n.type === "TASK_REASSIGNED" ||
-        n.type === "TASK_FORWARDED" ||
-        n.type === "TASK_REJECTED" ||
-        n.type === "TASK_COMPLETED" ||
-        n.type === "TASK_DUE" ||
-        n.type === "OVERDUE_TASK" ||
-        n.relatedModel === "Task"
+        !isChatNotif &&
+        !isApprovalNotif &&
+        (n.type === "TASK_ASSIGNED" ||
+          n.type === "TASK_REASSIGNED" ||
+          n.type === "TASK_FORWARDED" ||
+          n.type === "TASK_COMPLETED" ||
+          n.type === "TASK_DUE" ||
+          n.type === "OVERDUE_TASK" ||
+          n.relatedModel === "Task" ||
+          isCallReminderNotif)
       );
     }
     if (tab === "chat") {
-      return (
-        n.type === "COMMENT_MENTION" ||
-        n.type === "CUSTOM" ||
-        n.relatedModel === "ChatGroup"
-      );
+      return isChatNotif;
     }
     if (tab === "approvals") {
-      return (
-        n.type === "APPROVAL_REQUEST" ||
-        n.type === "DOCUMENT_SHARED"
-      );
+      return isApprovalNotif || n.type === "DOCUMENT_SHARED";
     }
     return true;
   });

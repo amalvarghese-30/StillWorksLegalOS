@@ -409,6 +409,11 @@ export function formatRequestApprovalItem(
   contextParts.push(`by ${requesterName}`);
   const context = contextParts.join(" · ");
 
+  const resolvedPriority =
+    (r.metadata?.priority as string) ||
+    entity?.priority ||
+    (r.type.includes("delete") ? "urgent" : "medium");
+
   const result: any = {
     _id: `approval_req_${r._id.toString()}`,
     id: `approval_req_${r._id.toString()}`,
@@ -423,7 +428,7 @@ export function formatRequestApprovalItem(
     submittedAt: r.createdAt,
     assignedAt: r.createdAt,
     status: r.status,
-    priority: (r.metadata?.priority as string) || (r.type.includes("delete") ? "urgent" : "medium"),
+    priority: resolvedPriority,
     agingDays: aging.agingDays,
     agingLabel: aging.agingLabel,
     submittedBy: subUser,

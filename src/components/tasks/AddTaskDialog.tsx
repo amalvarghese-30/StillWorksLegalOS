@@ -136,7 +136,7 @@ export function AddTaskDialog({ open, onClose, initialCaseId, initialClientId, i
 
   const [form, setForm] = useState<FormState>({
     ...EMPTY_FORM,
-    assignedTo: user?._id ? [user._id] : [],
+    assignedTo: [],
     caseId: initialCaseId ?? "",
     clientId: initialClientId ?? "",
   });
@@ -252,7 +252,7 @@ export function AddTaskDialog({ open, onClose, initialCaseId, initialClientId, i
         setInheritedClientId(null);
         setForm((prev) => ({
           ...prev,
-          assignedTo: user?._id ? [user._id] : [],
+          assignedTo: [],
         }));
       }
       return;
@@ -450,7 +450,7 @@ export function AddTaskDialog({ open, onClose, initialCaseId, initialClientId, i
   const reset = () => {
     setForm({
       ...EMPTY_FORM,
-      assignedTo: user?._id ? [user._id] : [],
+      assignedTo: [],
       caseId: initialCaseId ?? "",
       clientId: initialClientId ?? "",
     });

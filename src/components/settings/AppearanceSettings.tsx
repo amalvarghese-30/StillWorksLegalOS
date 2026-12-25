@@ -42,14 +42,33 @@ const VISUAL_OPTIONS: {
 ];
 
 function ThemePreview({ value }: { value: Theme }) {
+  if (value === "system") {
+    return (
+      <div className="flex h-16 w-full overflow-hidden rounded-lg border border-border">
+        <div className="flex w-1/2 items-end gap-1.5 bg-[#f8fafc] p-2">
+          <div className="h-[60%] flex-1 rounded-sm bg-[#e2e8f0]" />
+          <div className="h-[75%] w-1/3 rounded-sm" style={{ background: "var(--primary)" }} />
+        </div>
+        <div className="flex w-1/2 items-end gap-1.5 bg-[#0f172a] p-2">
+          <div className="h-[60%] flex-1 rounded-sm bg-[#1e293b]" />
+          <div
+            className="h-6 w-6 shrink-0 rounded-full"
+            style={{ background: "var(--gradient-primary)" }}
+          />
+        </div>
+      </div>
+    );
+  }
+
   const isDark = value === "dark";
-  const bg = isDark ? "var(--card)" : "#ffffff";
-  const mutedBg = isDark ? "var(--muted)" : "var(--muted)";
+  const bg = isDark ? "#0f172a" : "#f8fafc";
+  const borderCol = isDark ? "#334155" : "#cbd5e1";
+  const mutedBg = isDark ? "#1e293b" : "#e2e8f0";
 
   return (
     <div
       className="flex h-16 w-full items-end gap-1.5 rounded-lg border p-2"
-      style={{ background: bg, borderColor: "var(--border)" }}
+      style={{ background: bg, borderColor: borderCol }}
     >
       <div className="flex-1 rounded-sm" style={{ background: mutedBg, height: "60%" }} />
       <div className="h-[70%] w-1/3 rounded-sm" style={{ background: "var(--primary)" }} />

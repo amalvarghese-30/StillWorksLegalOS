@@ -57,6 +57,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { MobileSectionNav } from "@/components/layout/MobileSectionNav";
+import { RecordNavBar } from "@/components/common/RecordNavBar";
 import { ErrorState } from "@/components/common/ErrorState";
 import { StaleDataBanner } from "@/components/common/StaleDataBanner";
 import {
@@ -708,6 +709,11 @@ function CaseWorkspace() {
           className="mb-4"
         />
       )}
+      <RecordNavBar
+        fallbackTo="/cases"
+        fallbackLabel="All Cases"
+        newWindowRoute={`/cases/${caseId}`}
+      />
       <PageHeader
         breadcrumb={[
           { label: "SS Associates", to: "/" },
