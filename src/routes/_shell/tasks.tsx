@@ -410,7 +410,7 @@ function TasksPage() {
       page: String(page),
       limit: "200",
     };
-    if (search.trim()) f["search"] = search.trim();
+    if (search.trim()) f["search"] = search.trim().replace(/\s+/g, " ");
     if (statusFilter !== "All") {
       if (statusFilter === "overdue") f["overdue"] = "true";
       else if (statusFilter === "due_today") f["dueToday"] = "true";
@@ -638,26 +638,28 @@ function TasksPage() {
     const endOf30Days = new Date(startOfToday.getTime() + 30 * 24 * 60 * 60 * 1000);
 
     return allTasks.filter((t) => {
-      // 1. Search text filter
+      // 1. Search text filter (collapse extra whitespace on both query and fields)
       if (search.trim()) {
-        const q = search.toLowerCase().trim();
-        const titleMatch = t.title?.toLowerCase().includes(q);
-        const descMatch = t.description?.toLowerCase().includes(q);
+        const q = search.toLowerCase().trim().replace(/\s+/g, " ");
+        const norm = (val?: string | null) =>
+          val ? val.toLowerCase().replace(/\s+/g, " ") : "";
+        const titleMatch = norm(t.title).includes(q);
+        const descMatch = norm(t.description).includes(q);
         const clientMatch =
-          t.clientName?.toLowerCase().includes(q) ||
-          (typeof t.clientId === "object" && t.clientId?.name?.toLowerCase().includes(q));
+          norm(t.clientName).includes(q) ||
+          (typeof t.clientId === "object" && norm(t.clientId?.name).includes(q));
         const caseMatch =
-          t.caseName?.toLowerCase().includes(q) ||
+          norm(t.caseName).includes(q) ||
           (typeof t.caseId === "object" &&
-            (t.caseId?.title?.toLowerCase().includes(q) ||
-              t.caseId?.number?.toLowerCase().includes(q)));
+            (norm(t.caseId?.title).includes(q) ||
+              norm(t.caseId?.number).includes(q)));
         const staffMatch =
-          (typeof t.assignedTo === "object" && t.assignedTo?.name?.toLowerCase().includes(q)) ||
-          (t.assignedUsers && t.assignedUsers.some((u) => u.name?.toLowerCase().includes(q)));
+          (typeof t.assignedTo === "object" && norm(t.assignedTo?.name).includes(q)) ||
+          (t.assignedUsers && t.assignedUsers.some((u) => norm(u.name).includes(q)));
         const catMatch =
-          t.category?.toLowerCase().includes(q) ||
-          (t as any).mainCategory?.toLowerCase().includes(q) ||
-          (t as any).subCategory?.toLowerCase().includes(q);
+          norm(t.category).includes(q) ||
+          norm((t as any).mainCategory).includes(q) ||
+          norm((t as any).subCategory).includes(q);
         if (!titleMatch && !descMatch && !clientMatch && !caseMatch && !staffMatch && !catMatch) {
           return false;
         }
