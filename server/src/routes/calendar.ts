@@ -326,7 +326,38 @@ router.post("/events", async (req: Request, res: Response) => {
       }
     }
 
-    const linkedCase = caseId ? await Case.findById(caseId).select("title number").lean() : null;
+    const linkedCase = caseId ? await Case.findById(caseId) : null;
+    if (linkedCase && event.type === "hearing" && event.hearingStatus !== "cancelled") {
+      // Keep Case.nextHearing synchronized with the earliest upcoming scheduled hearing
+      const nextUpcoming = await CalendarEvent.findOne({
+        caseId: linkedCase._id,
+        type: "hearing",
+        hearingStatus: { $ne: "cancelled" },
+        start: { $gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+      }).sort({ start: 1 });
+
+      if (nextUpcoming) {
+        await CalendarEvent.updateMany(
+          { caseId: linkedCase._id, type: "hearing", isNextHearing: true, _id: { $ne: nextUpcoming._id } },
+          { $set: { isNextHearing: false } },
+        );
+        if (!nextUpcoming.isNextHearing) {
+          nextUpcoming.isNextHearing = true;
+          await nextUpcoming.save();
+        }
+        linkedCase.nextHearing = nextUpcoming.start;
+        linkedCase.timeline.push({
+          event: `Next hearing scheduled for ${nextUpcoming.start.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}`,
+          by: req.user?.name ?? "System",
+          when: new Date(),
+        });
+        await linkedCase.save();
+        const ioInstance = req.app.get("io");
+        if (ioInstance) {
+          ioInstance.emit("case:updated", { caseId: linkedCase._id.toString() });
+        }
+      }
+    }
     await AuditLog.create({
       userId: req.userId,
       userName: req.user?.name ?? "Unknown",

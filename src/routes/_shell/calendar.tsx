@@ -378,38 +378,67 @@ function CalendarPage() {
                   <p className="mt-3 text-helper text-muted-foreground">No events this month</p>
                 </div>
               ) : (
-                <ol className="relative space-y-4 border-l border-border pl-6">
-                  {agendaEvents.map((e) => (
-                    <li key={e._id} className="relative">
-                      <span className={`absolute top-2 -left-[1.9rem] size-2.5 rounded-full ring-4 ring-card ${LEGEND.find((l) => l.label.toLowerCase().includes(e.type.replace("_", " ")))?.cls ?? "bg-muted"}`} />
-                      <div className="rounded-md border border-border bg-card p-4">
-                        <div className="flex items-center justify-between gap-3">
-                          <div>
-                            <p className="font-medium">{e.title}</p>
-                            <p className="num mt-0.5 text-caption text-muted-foreground">
-                              {e.allDay ? "All day" : new Date(e.start).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}
-                              {e.end && ` - ${new Date(e.end).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}`}
-                            </p>
-                          </div>
-                          <div className="flex items-center gap-2 text-right">
-                            <span className={`rounded-pill px-2 py-0.5 text-caption font-medium ${getEventCls(e.type)}`}>
-                              {e.type.replace("_", " ")}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => handleEditEvent(e)}
-                              className="rounded p-1 text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors"
-                              title="Edit / Reschedule event"
-                              aria-label="Edit / Reschedule event"
-                            >
-                              <Pencil size={13} />
-                            </button>
-                          </div>
+                <div className="space-y-6">
+                  {Object.entries(
+                    agendaEvents.reduce<Record<string, typeof agendaEvents>>((acc, ev) => {
+                      const k = getLocalDateKey(new Date(ev.start));
+                      if (!acc[k]) acc[k] = [];
+                      acc[k].push(ev);
+                      return acc;
+                    }, {}),
+                  ).map(([dateKey, dayEvents]) => {
+                    const heading = new Date(dateKey + "T00:00:00").toLocaleDateString("en-IN", {
+                      weekday: "long",
+                      day: "numeric",
+                      month: "long",
+                      year: "numeric",
+                    });
+                    return (
+                      <section key={dateKey} className="space-y-3">
+                        <div className="flex items-center justify-between border-b border-border/60 pb-1.5">
+                          <h3 className="text-xs font-semibold uppercase tracking-wide text-primary">
+                            {heading}
+                          </h3>
+                          <span className="text-[11px] text-muted-foreground">
+                            {dayEvents.length} item{dayEvents.length === 1 ? "" : "s"}
+                          </span>
                         </div>
-                      </div>
-                    </li>
-                  ))}
-                </ol>
+                        <ol className="relative space-y-3 border-l border-border pl-6">
+                          {dayEvents.map((e) => (
+                            <li key={e._id} className="relative">
+                              <span className={`absolute top-2 -left-[1.9rem] size-2.5 rounded-full ring-4 ring-card ${LEGEND.find((l) => l.label.toLowerCase().includes(e.type.replace("_", " ")))?.cls ?? "bg-muted"}`} />
+                              <div className="rounded-md border border-border bg-card p-4">
+                                <div className="flex items-center justify-between gap-3">
+                                  <div>
+                                    <p className={`font-medium ${e.hearingStatus === "cancelled" ? "line-through opacity-60" : ""}`}>{e.title}</p>
+                                    <p className="num mt-0.5 text-caption text-muted-foreground">
+                                      {e.allDay ? "All day" : new Date(e.start).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}
+                                      {e.end && ` - ${new Date(e.end).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}`}
+                                    </p>
+                                  </div>
+                                  <div className="flex items-center gap-2 text-right">
+                                    <span className={`rounded-pill px-2 py-0.5 text-caption font-medium ${getEventCls(e.type)}`}>
+                                      {e.type.replace("_", " ")}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleEditEvent(e)}
+                                      className="rounded p-1 text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors"
+                                      title="Edit / Reschedule event"
+                                      aria-label="Edit / Reschedule event"
+                                    >
+                                      <Pencil size={13} />
+                                    </button>
+                                  </div>
+                                </div>
+                              </div>
+                            </li>
+                          ))}
+                        </ol>
+                      </section>
+                    );
+                  })}
+                </div>
               )}
             </div>
           ) : view === "Week" ? (
@@ -500,55 +529,107 @@ function CalendarPage() {
                 const dayList = (eventsByDayKey[focusDateStr] ?? []).slice().sort(
                   (a, b) => new Date(a.start).getTime() - new Date(b.start).getTime()
                 );
-                if (dayList.length === 0) {
+                const allDayItems = dayList.filter((e) => e.allDay);
+                const timedItems = dayList.filter((e) => !e.allDay);
+                const hours = Array.from({ length: 14 }, (_, idx) => idx + 8); // 08:00 to 21:00
+                const earlyItems = timedItems.filter((e) => new Date(e.start).getHours() < 8);
+                const lateItems = timedItems.filter((e) => new Date(e.start).getHours() > 21);
+
+                const renderSlotEvent = (e: (typeof dayList)[number]) => {
+                  const isCancelled = e.hearingStatus === "cancelled";
+                  const startStr = e.allDay
+                    ? "All day"
+                    : new Date(e.start).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true });
+                  const endStr =
+                    !e.allDay && e.end
+                      ? new Date(e.end).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true })
+                      : "";
                   return (
-                    <div className="py-12 text-center">
-                      <CalendarDays size={32} strokeWidth={1.5} className="mx-auto text-muted-foreground/40" />
-                      <p className="mt-3 text-helper text-muted-foreground">No events scheduled for this day</p>
+                    <div
+                      key={e._id}
+                      onClick={() => handleEditEvent(e)}
+                      className={`flex items-center justify-between gap-3 rounded-lg border p-2.5 cursor-pointer transition-colors hover:border-primary/40 ${
+                        isCancelled ? "opacity-60 bg-muted/40 border-border" : "bg-background/80 border-border"
+                      }`}
+                    >
+                      <div className="min-w-0 space-y-0.5">
+                        <p className={`text-sm font-semibold text-foreground break-words ${isCancelled ? "line-through text-muted-foreground" : ""}`}>
+                          {e.title}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {startStr}{endStr ? ` – ${endStr}` : ""}
+                          {e.description ? ` · ${e.description}` : ""}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        {isCancelled && (
+                          <span className="rounded-pill bg-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground border border-border">
+                            Cancelled
+                          </span>
+                        )}
+                        <span className={`rounded-pill px-2 py-0.5 text-caption font-medium ${getEventCls(e.type)}`}>
+                          {e.type.replace("_", " ")}
+                        </span>
+                      </div>
                     </div>
                   );
-                }
+                };
+
                 return (
-                  <div className="space-y-2.5">
-                    {dayList.map((e) => {
-                      const isCancelled = e.hearingStatus === "cancelled";
-                      const startStr = e.allDay
-                        ? "All day"
-                        : new Date(e.start).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true });
-                      const endStr =
-                        !e.allDay && e.end
-                          ? new Date(e.end).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true })
-                          : "";
-                      return (
-                        <div
-                          key={e._id}
-                          onClick={() => handleEditEvent(e)}
-                          className={`flex items-center justify-between gap-3 rounded-lg border p-3.5 cursor-pointer transition-colors hover:border-primary/40 ${
-                            isCancelled ? "opacity-60 bg-muted/40 border-border" : "bg-background/60 border-border"
-                          }`}
-                        >
-                          <div className="min-w-0 space-y-0.5">
-                            <p className={`text-sm font-semibold text-foreground break-words ${isCancelled ? "line-through text-muted-foreground" : ""}`}>
-                              {e.title}
-                            </p>
-                            <p className="text-xs text-muted-foreground">
-                              {startStr}{endStr ? ` – ${endStr}` : ""}
-                              {e.description ? ` · ${e.description}` : ""}
-                            </p>
+                  <div className="space-y-3">
+                    {allDayItems.length > 0 && (
+                      <div className="rounded-lg border border-border/70 bg-muted/20 p-3 space-y-2">
+                        <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                          All Day
+                        </span>
+                        <div className="space-y-1.5">{allDayItems.map(renderSlotEvent)}</div>
+                      </div>
+                    )}
+                    {earlyItems.length > 0 && (
+                      <div className="rounded-lg border border-border/70 bg-muted/10 p-3 space-y-2">
+                        <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                          Before 8:00 AM
+                        </span>
+                        <div className="space-y-1.5">{earlyItems.map(renderSlotEvent)}</div>
+                      </div>
+                    )}
+                    <div className="divide-y divide-border/60 rounded-lg border border-border/70 overflow-hidden">
+                      {hours.map((hour) => {
+                        const slotEvents = timedItems.filter((e) => new Date(e.start).getHours() === hour);
+                        const labelDate = new Date(2026, 0, 1, hour, 0);
+                        const hourLabel = labelDate.toLocaleTimeString("en-IN", {
+                          hour: "numeric",
+                          minute: "2-digit",
+                          hour12: true,
+                        });
+                        return (
+                          <div
+                            key={hour}
+                            className="grid grid-cols-[84px_1fr] min-h-[52px] bg-card/60 hover:bg-muted/20 transition-colors"
+                          >
+                            <div className="border-r border-border/60 px-2.5 py-2 text-[11px] font-medium text-muted-foreground num text-right">
+                              {hourLabel}
+                            </div>
+                            <div
+                              onClick={() => {
+                                if (slotEvents.length === 0) handleScheduleForDate(focusDateStr);
+                              }}
+                              className="p-1.5 space-y-1.5 cursor-pointer"
+                            >
+                              {slotEvents.map(renderSlotEvent)}
+                            </div>
                           </div>
-                          <div className="flex items-center gap-2 shrink-0">
-                            {isCancelled && (
-                              <span className="rounded-pill bg-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground border border-border">
-                                Cancelled
-                              </span>
-                            )}
-                            <span className={`rounded-pill px-2 py-0.5 text-caption font-medium ${getEventCls(e.type)}`}>
-                              {e.type.replace("_", " ")}
-                            </span>
-                          </div>
-                        </div>
-                      );
-                    })}
+                        );
+                      })}
+                    </div>
+                    {lateItems.length > 0 && (
+                      <div className="rounded-lg border border-border/70 bg-muted/10 p-3 space-y-2">
+                        <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                          After 9:00 PM
+                        </span>
+                        <div className="space-y-1.5">{lateItems.map(renderSlotEvent)}</div>
+                      </div>
+                    )}
                   </div>
                 );
               })()}
@@ -611,7 +692,7 @@ function CalendarPage() {
                             <p
                               key={e._id}
                               title={tooltipText}
-                              className={`truncate rounded-sm px-1.5 py-0.5 text-[12px] font-medium leading-tight ${
+                              className={`line-clamp-2 whitespace-normal break-words rounded-sm px-1.5 py-0.5 text-[11px] font-medium leading-tight ${
                                 isCancelled
                                   ? "line-through opacity-55 bg-muted/60 text-muted-foreground border border-border/60"
                                   : getEventCls(e.type)

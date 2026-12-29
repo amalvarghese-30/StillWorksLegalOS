@@ -571,7 +571,8 @@ router.get("/", async (req: Request, res: Response) => {
     }
 
     if (search && search.trim()) {
-      const escaped = escapeRegex(search.trim());
+      const normalizedSearch = search.trim().replace(/\s+/g, " ");
+      const escaped = escapeRegex(normalizedSearch).replace(/\s+/g, "\\s+");
       const regex = new RegExp(escaped, "i");
       andConditions.push({
         $or: [
@@ -1130,6 +1131,10 @@ router.post("/", async (req: Request, res: Response) => {
 
     // Multiple assignees support: accept array or single ID
     let finalAssignedUsers: Types.ObjectId[] = [];
+    const explicitEmptyAssignees =
+      (Array.isArray(assignedTo) && assignedTo.length === 0) ||
+      (Array.isArray(req.body.assignedUsers) && req.body.assignedUsers.length === 0) ||
+      assignedTo === null;
     if (Array.isArray(assignedTo)) {
       finalAssignedUsers = assignedTo
         .filter((id) => id && Types.ObjectId.isValid(id))
@@ -1150,8 +1155,8 @@ router.post("/", async (req: Request, res: Response) => {
       finalAssignedUsers = [];
     }
 
-    if (finalAssignedUsers.length === 0 && assignedTo !== null) {
-      // Inherit client assignees if task assignees were not provided
+    if (finalAssignedUsers.length === 0 && !explicitEmptyAssignees) {
+      // Inherit client assignees only when assignee field was omitted
       if (cleanClientId) {
         const clientDoc = await Client.findById(cleanClientId).select("assignedTo").lean();
         if (clientDoc && Array.isArray((clientDoc as any).assignedTo) && (clientDoc as any).assignedTo.length > 0) {
@@ -1367,7 +1372,8 @@ router.post("/", async (req: Request, res: Response) => {
       return;
     }
 
-    // Notify all assigned staff if assigned to someone else
+    // Notify all assigned staff if assigned to someone else (using populated task so client name resolves accurately)
+    const notifyTaskDoc = (await fetchPopulatedTask(task._id)) || task;
     for (const assigneeId of finalAssignedUsers) {
       if (assigneeId.toString() !== req.userId) {
         const isUrgent = task.priority === "High";
@@ -1384,7 +1390,7 @@ router.post("/", async (req: Request, res: Response) => {
             taskId: task._id.toString(),
             caseId: cleanCaseId ? cleanCaseId.toString() : undefined,
             priority: task.priority,
-            clientName: resolveTaskClientName(task),
+            clientName: resolveTaskClientName(notifyTaskDoc),
             deadline: task.deadline ? new Date(task.deadline).toLocaleDateString() : "No deadline",
             assignedBy: req.user?.name ?? "Staff",
           },
@@ -2051,8 +2057,9 @@ async function handleUpdateTask(req: Request, res: Response) {
       originalTask.status !== updates["status"] &&
       (updates["status"] === "completed" || updates["status"] === "pending_approval")
     ) {
-      const clientName = resolveTaskClientName(task);
-      const assigneeName = resolveTaskAssigneeName(task);
+      const populatedForClient = await fetchPopulatedTask(task._id);
+      const clientName = resolveTaskClientName(populatedForClient || task);
+      const assigneeName = resolveTaskAssigneeName(populatedForClient || task);
       const deadlineStr = task.deadline ? new Date(task.deadline).toLocaleDateString() : "No deadline";
       const completedBy = req.user?.name || "Staff Member";
       const isPendingApproval = updates["status"] === "pending_approval";
@@ -2599,6 +2606,7 @@ router.patch("/:taskId/checklist/:itemId", requireResourceAccess("task", "taskId
       return true;
     });
 
+    const previousStatus = task.status;
     const now = new Date();
     if (isAllDone && task.status !== "completed" && task.status !== "pending_approval") {
       if (req.user?.role === "admin") {
@@ -2613,8 +2621,9 @@ router.patch("/:taskId/checklist/:itemId", requireResourceAccess("task", "taskId
         task.submittedBy = new Types.ObjectId(req.userId!);
       }
 
-      const clientName = resolveTaskClientName(task);
-      const assigneeName = resolveTaskAssigneeName(task);
+      const populatedForClient = await fetchPopulatedTask(task._id);
+      const clientName = resolveTaskClientName(populatedForClient || task);
+      const assigneeName = resolveTaskAssigneeName(populatedForClient || task);
       const deadlineStr = task.deadline ? new Date(task.deadline).toLocaleDateString() : "No deadline";
       const completedBy = req.user?.name ?? "Staff Member";
       const isPendingApproval = task.status === "pending_approval";
@@ -2626,7 +2635,12 @@ router.patch("/:taskId/checklist/:itemId", requireResourceAccess("task", "taskId
         resource: "task",
         resourceId: task._id.toString(),
         resourceName: task.title,
-        details: `Status automatically changed to "${task.status}" (all checklist items completed)`,
+        details: `Status changed from "${previousStatus}" to "${task.status}" (all checklist items completed)`,
+        metadata: {
+          previousValues: { status: previousStatus },
+          newValues: { status: task.status },
+          changedFields: ["status"],
+        },
         ip: req.ip,
         userAgent: req.headers["user-agent"],
       });

@@ -530,7 +530,10 @@ export async function apiFetch<T = unknown>(
       const retryAfter = parseRetryAfter(retryRes.headers.get("Retry-After"));
       throw new ApiError(retryRes.status, retryBody, { retryAfterSeconds: retryAfter });
     }
-    // Refresh failed completely (token expired/revoked) — proceed to throw 401 below
+    // Refresh failed completely (token expired/revoked) — notify auth provider to sign out cleanly
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("auth:session-expired"));
+    }
   }
 
   if (!res.ok) {

@@ -542,6 +542,7 @@ function TaskDetailDialogInner({
       }),
     );
 
+    const prevStatus = activeTask.status;
     try {
       const res = await toggleItem.mutateAsync({
         taskId: activeTask._id,
@@ -556,7 +557,7 @@ function TaskDetailDialogInner({
         if (res.task.checklist) {
           setLiveChecklist(res.task.checklist);
         }
-        if (res.task.status !== activeTask.status) {
+        if (res.task.status !== prevStatus) {
           toast.success(
             res.task.status === "completed"
               ? "All checklist items completed — task marked Completed!"

@@ -591,7 +591,7 @@ function CaseWorkspace() {
   const handleDeleteCase = async () => {
     setIsDeleting(true);
     try {
-      await deleteCase.mutateAsync(caseId);
+      await deleteCase.mutateAsync({ id: caseId, permanent: true });
       navigate({ to: "/cases" });
     } catch (err) {
       console.error("Failed to delete case:", err);

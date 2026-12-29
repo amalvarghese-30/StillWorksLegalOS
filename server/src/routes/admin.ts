@@ -2715,6 +2715,31 @@ router.get("/reports/firm-analytics", requireAdminOrPermission("reports"), async
       return Math.round(((curr - prev) / prev) * 100);
     };
 
+async function countUnifiedPendingApprovals(): Promise<number> {
+  const [
+    pendingTasks,
+    pendingRequests,
+    pendingDocs,
+    pendingDocAccessDocs,
+    pendingCaseAccessCases,
+  ] = await Promise.all([
+    Task.countDocuments({ status: "pending_approval", isDeleted: { $ne: true } }),
+    ApprovalRequest.countDocuments({ status: "pending" }),
+    DocumentModel.countDocuments({ state: "Pending" }),
+    DocumentModel.find({ "accessRequests.status": "pending" }).select("accessRequests").lean(),
+    Case.find({ "accessRequests.status": "pending" }).select("accessRequests").lean(),
+  ]);
+  const pendingDocAccessCount = pendingDocAccessDocs.reduce(
+    (sum, d) => sum + (d.accessRequests?.filter((ar: any) => ar.status === "pending").length || 0),
+    0,
+  );
+  const pendingCaseAccessCount = pendingCaseAccessCases.reduce(
+    (sum, c) => sum + (c.accessRequests?.filter((ar: any) => ar.status === "pending").length || 0),
+    0,
+  );
+  return pendingTasks + pendingRequests + pendingDocs + pendingDocAccessCount + pendingCaseAccessCount;
+}
+
     // 2. Execute Aggregations Concurrently
     const [
       // Snapshot: Active Matters
@@ -2725,7 +2750,7 @@ router.get("/reports/firm-analytics", requireAdminOrPermission("reports"), async
       openTasks,
       // Snapshot: Overdue Tasks (authoritative predicate matching task router)
       overdueTasks,
-      // Snapshot: Pending Approvals
+      // Snapshot: Pending Approvals (unified count matching Approval Centre)
       pendingApprovals,
       // Snapshot: Upcoming Hearings
       upcomingHearings,
@@ -2792,7 +2817,7 @@ router.get("/reports/firm-analytics", requireAdminOrPermission("reports"), async
         status: { $nin: ["completed", "pending_approval"] },
         $or: [{ deadline: { $lt: now } }, { status: "overdue" }],
       }),
-      ApprovalRequest.countDocuments({ status: "pending" }),
+      countUnifiedPendingApprovals(),
       CalendarEvent.countDocuments({ type: "hearing", start: { $gte: now }, hearingStatus: { $nin: ["cancelled", "held"] } }),
 
       // Period counts
@@ -2924,11 +2949,31 @@ router.get("/reports/firm-analytics", requireAdminOrPermission("reports"), async
     ]);
 
     const activeMattersDenominator = Math.max(1, activeCases);
-    const practiceDistribution = practiceDistributionRaw.map((p) => ({
-      name: p._id || "Unclassified",
-      value: p.value,
-      percentage: Math.round((p.value / activeMattersDenominator) * 100),
-    }));
+    const mergedPracticeMap = new Map<string, { name: string; value: number }>();
+    for (const p of practiceDistributionRaw) {
+      const rawName = String(p._id || "Unclassified").trim();
+      const lower = rawName.toLowerCase();
+      const canonicalKey = lower === "other" || lower === "other works" ? "other works" : lower;
+      const displayName =
+        canonicalKey === "other works"
+          ? "Other Works"
+          : canonicalKey === "unclassified"
+            ? "Unclassified"
+            : rawName;
+      const existing = mergedPracticeMap.get(canonicalKey);
+      if (existing) {
+        existing.value += p.value;
+      } else {
+        mergedPracticeMap.set(canonicalKey, { name: displayName, value: p.value });
+      }
+    }
+    const practiceDistribution = Array.from(mergedPracticeMap.values())
+      .sort((a, b) => b.value - a.value)
+      .map((p) => ({
+        name: p.name,
+        value: p.value,
+        percentage: Math.round((p.value / activeMattersDenominator) * 100),
+      }));
 
     // 5. Active Employee Workload
     const activeEmployees = await User.find({ status: { $ne: "deleted" } })
@@ -3596,7 +3641,7 @@ router.get("/reports/daily-employee", requireAdminOrPermission("reports"), async
         ] = await Promise.all([
           // Tasks assigned to this employee today or created today
           Task.find({
-            assignedTo: empId,
+            ...empCaseMatch,
             $or: [
               { createdAt: { $gte: startOfDay, $lte: endOfDay } },
               { assignedAt: { $gte: startOfDay, $lte: endOfDay } },
@@ -3609,7 +3654,7 @@ router.get("/reports/daily-employee", requireAdminOrPermission("reports"), async
 
           // Tasks completed today
           Task.find({
-            assignedTo: empId,
+            ...empCaseMatch,
             status: "completed",
             completedAt: { $gte: startOfDay, $lte: endOfDay },
             isDeleted: { $ne: true },
@@ -3620,7 +3665,7 @@ router.get("/reports/daily-employee", requireAdminOrPermission("reports"), async
 
           // Active pending tasks
           Task.find({
-            assignedTo: empId,
+            ...empCaseMatch,
             status: { $in: ["pending", "in_progress", "pending_approval"] },
             isDeleted: { $ne: true },
           })
@@ -3628,12 +3673,21 @@ router.get("/reports/daily-employee", requireAdminOrPermission("reports"), async
             .populate("clientId", "name phone")
             .lean(),
 
-          // Overdue tasks
+          // Overdue tasks (matches Firm Analytics / Tasks predicate)
           Task.find({
-            assignedTo: empId,
-            status: { $ne: "completed" },
-            deadline: { $lt: overdueCutoff },
-            isDeleted: { $ne: true },
+            $and: [
+              empCaseMatch,
+              {
+                status: { $nin: ["completed", "pending_approval"] },
+                isDeleted: { $ne: true },
+              },
+              {
+                $or: [
+                  { deadline: { $lt: overdueCutoff } },
+                  { status: "overdue" },
+                ],
+              },
+            ],
           })
             .populate("caseId", "title number")
             .populate("clientId", "name phone")

@@ -115,22 +115,21 @@ export function Topbar() {
                     key={`case-${caseItem._id}`}
                     variant="ghost"
                     size="sm"
-                    className="w-full text-left px-3 py-2 border-b border-border/50 hover:bg-muted"
+                    className="w-full h-auto justify-start text-left px-3 py-2 border-b border-border/50 hover:bg-muted rounded-none"
                     onClick={() => {
                       setSearchTerm("");
                       navigate({ to: "/cases/$caseId", params: { caseId: caseItem._id } });
                     }}
                   >
-                    <div className="flex items-center gap-3">
-                      <div className="shrink-0">
-                        <Briefcase size={16} strokeWidth={1.75} className="text-primary" />
-                      </div>
+                    <div className="w-full grid grid-cols-[20px_minmax(0,1fr)_auto] items-center gap-3">
+                      <Briefcase size={16} strokeWidth={1.75} className="text-primary shrink-0" />
                       <div className="min-w-0">
-                        <p className="font-medium">{caseItem.title}</p>
+                        <p className="font-medium truncate">{caseItem.title}</p>
                         {caseItem.number && (
-                          <p className="text-xs text-muted-foreground">Case #{caseItem.number}</p>
+                          <p className="text-xs text-muted-foreground truncate">Case #{caseItem.number}</p>
                         )}
                       </div>
+                      <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground bg-muted px-1.5 py-0.5 rounded">Case</span>
                     </div>
                   </Button>
                 ))}
@@ -140,22 +139,21 @@ export function Topbar() {
                     key={`client-${clientItem._id}`}
                     variant="ghost"
                     size="sm"
-                    className="w-full text-left px-3 py-2 border-b border-border/50 hover:bg-muted"
+                    className="w-full h-auto justify-start text-left px-3 py-2 border-b border-border/50 hover:bg-muted rounded-none"
                     onClick={() => {
                       setSearchTerm("");
                       navigate({ to: "/clients/$clientId", params: { clientId: clientItem._id } });
                     }}
                   >
-                    <div className="flex items-center gap-3">
-                      <div className="shrink-0">
-                        <User size={16} strokeWidth={1.75} className="text-primary" />
-                      </div>
+                    <div className="w-full grid grid-cols-[20px_minmax(0,1fr)_auto] items-center gap-3">
+                      <User size={16} strokeWidth={1.75} className="text-primary shrink-0" />
                       <div className="min-w-0">
-                        <p className="font-medium">{clientItem.name}</p>
+                        <p className="font-medium truncate">{clientItem.name}</p>
                         {clientItem.kycStatus && (
-                          <p className="text-xs text-muted-foreground">{clientItem.kycStatus}</p>
+                          <p className="text-xs text-muted-foreground truncate">{clientItem.kycStatus}</p>
                         )}
                       </div>
+                      <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground bg-muted px-1.5 py-0.5 rounded">Client</span>
                     </div>
                   </Button>
                 ))}
@@ -165,22 +163,21 @@ export function Topbar() {
                     key={`doc-${docItem._id}`}
                     variant="ghost"
                     size="sm"
-                    className="w-full text-left px-3 py-2 border-b border-border/50 hover:bg-muted"
+                    className="w-full h-auto justify-start text-left px-3 py-2 border-b border-border/50 hover:bg-muted rounded-none"
                     onClick={() => {
                       setSearchTerm("");
                       navigate({ to: "/documents" });
                     }}
                   >
-                    <div className="flex items-center gap-3">
-                      <div className="shrink-0">
-                        <FileText size={16} strokeWidth={1.75} className="text-primary" />
-                      </div>
+                    <div className="w-full grid grid-cols-[20px_minmax(0,1fr)_auto] items-center gap-3">
+                      <FileText size={16} strokeWidth={1.75} className="text-primary shrink-0" />
                       <div className="min-w-0">
-                        <p className="font-medium">{docItem.name}</p>
+                        <p className="font-medium truncate">{docItem.name}</p>
                         {docItem.state && (
-                          <p className="text-xs text-muted-foreground">{docItem.state}</p>
+                          <p className="text-xs text-muted-foreground truncate">{docItem.state}</p>
                         )}
                       </div>
+                      <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground bg-muted px-1.5 py-0.5 rounded">Doc</span>
                     </div>
                   </Button>
                 ))}
@@ -190,23 +187,22 @@ export function Topbar() {
                     key={`task-${taskItem._id}`}
                     variant="ghost"
                     size="sm"
-                    className="w-full text-left px-3 py-2 border-b border-border/50 hover:bg-muted"
+                    className="w-full h-auto justify-start text-left px-3 py-2 border-b border-border/50 hover:bg-muted rounded-none"
                     onClick={() => {
                       setSearchTerm("");
                       navigate({ to: "/tasks", search: { taskId: taskItem._id } });
                       window.dispatchEvent(new CustomEvent("open-task", { detail: taskItem._id }));
                     }}
                   >
-                    <div className="flex items-center gap-3">
-                      <div className="shrink-0">
-                        <CheckSquare size={16} strokeWidth={1.75} className="text-primary" />
-                      </div>
+                    <div className="w-full grid grid-cols-[20px_minmax(0,1fr)_auto] items-center gap-3">
+                      <CheckSquare size={16} strokeWidth={1.75} className="text-primary shrink-0" />
                       <div className="min-w-0">
-                        <p className="font-medium">{taskItem.title}</p>
+                        <p className="font-medium truncate">{taskItem.title}</p>
                         {taskItem.status && (
-                          <p className="text-xs text-muted-foreground">{taskItem.status}</p>
+                          <p className="text-xs text-muted-foreground truncate">{taskItem.status}</p>
                         )}
                       </div>
+                      <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground bg-muted px-1.5 py-0.5 rounded">Task</span>
                     </div>
                   </Button>
                 ))}
@@ -216,19 +212,18 @@ export function Topbar() {
                     key={`user-${userItem._id}`}
                     variant="ghost"
                     size="sm"
-                    className="w-full text-left px-3 py-2 border-b border-border/50 hover:bg-muted"
+                    className="w-full h-auto justify-start text-left px-3 py-2 border-b border-border/50 hover:bg-muted rounded-none"
                     onClick={() => handleUserClick(userItem._id)}
                   >
-                    <div className="flex items-center gap-3">
-                      <div className="shrink-0">
-                        <User size={16} strokeWidth={1.75} className="text-primary" />
-                      </div>
+                    <div className="w-full grid grid-cols-[20px_minmax(0,1fr)_auto] items-center gap-3">
+                      <User size={16} strokeWidth={1.75} className="text-primary shrink-0" />
                       <div className="min-w-0">
-                        <p className="font-medium">{userItem.name}</p>
+                        <p className="font-medium truncate">{userItem.name}</p>
                         {userItem.role && (
-                          <p className="text-xs text-muted-foreground">{userItem.role}</p>
+                          <p className="text-xs text-muted-foreground truncate">{userItem.role}</p>
                         )}
                       </div>
+                      <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground bg-muted px-1.5 py-0.5 rounded">Member</span>
                     </div>
                   </Button>
                 ))}

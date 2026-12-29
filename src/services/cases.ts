@@ -250,10 +250,15 @@ export function useUpdateCase() {
 
 export function useDeleteCase() {
   const qc = useQueryClient();
-  return useMutation<{ message: string }, Error, string>({
-    mutationFn: (id) => api.delete(`/cases/${id}`),
+  return useMutation<{ message: string }, Error, string | { id: string; permanent?: boolean }>({
+    mutationFn: (arg) => {
+      const id = typeof arg === "string" ? arg : arg.id;
+      const permanent = typeof arg === "object" && arg.permanent;
+      return api.delete(`/cases/${id}${permanent ? "?permanent=true" : ""}`);
+    },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: caseKeys.all });
+      qc.invalidateQueries({ queryKey: ["tasks"] });
       qc.invalidateQueries({ queryKey: ["calendar"] });
       qc.invalidateQueries({ queryKey: ["calendar", "events"] });
     },

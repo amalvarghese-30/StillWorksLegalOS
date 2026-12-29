@@ -451,6 +451,7 @@ function ClientProfile() {
   const { user } = useAuth();
   const isAdmin = user?.role === "admin";
   const { data, isLoading, isError, error, refetch, isFetching } = useClient(clientId);
+  const updateClient = useUpdateClient();
   const record = data?.client;
   const [active, setActive] = useState(() => {
     const t = searchParams.tab;

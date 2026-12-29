@@ -84,12 +84,11 @@ export function DayDetailsDialog({
   onEditEvent,
 }: DayDetailsDialogProps) {
   const [recordingEvent, setRecordingEvent] = useState<CalendarEvent | null>(null);
-  const [confirmDeleteEvent, setConfirmDeleteEvent] = useState<CalendarEvent | null>(null);
+  const [confirmAction, setConfirmAction] = useState<{
+    event: CalendarEvent;
+    mode: "cancel" | "delete";
+  } | null>(null);
   const deleteEvent = useDeleteEvent();
-
-  const handleDeleteEvent = (event: CalendarEvent) => {
-    setConfirmDeleteEvent(event);
-  };
 
   if (!open || !dateStr) return null;
 
@@ -236,12 +235,23 @@ export function DayDetailsDialog({
                               <Pencil size={11} /> Edit / Reschedule
                             </button>
                           )}
+                          {event.type === "hearing" && event.hearingStatus !== "cancelled" && (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmAction({ event, mode: "cancel" })}
+                              disabled={deleteEvent.isPending}
+                              className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-[11px] font-medium text-amber-600 dark:text-amber-400 hover:text-amber-700 hover:bg-amber-50 dark:hover:bg-amber-950/30 transition-colors cursor-pointer"
+                              title="Cancel hearing (keeps cancelled record on calendar)"
+                            >
+                              Cancel Hearing
+                            </button>
+                          )}
                           <button
                             type="button"
-                            onClick={() => handleDeleteEvent(event)}
+                            onClick={() => setConfirmAction({ event, mode: "delete" })}
                             disabled={deleteEvent.isPending}
                             className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-[11px] font-medium text-rose-600 dark:text-rose-400 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer"
-                            title="Delete or cancel event"
+                            title="Permanently delete event"
                           >
                             <Trash2 size={11} /> Delete
                           </button>
@@ -287,28 +297,37 @@ export function DayDetailsDialog({
       )}
 
       <AlertDialog
-        open={Boolean(confirmDeleteEvent)}
-        onOpenChange={(val) => !val && setConfirmDeleteEvent(null)}
+        open={Boolean(confirmAction)}
+        onOpenChange={(val) => !val && setConfirmAction(null)}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>SS Associates · LegalOS</AlertDialogTitle>
             <AlertDialogDescription>
-              Are you sure you want to delete or cancel &ldquo;{confirmDeleteEvent?.title}&rdquo;?
+              {confirmAction?.mode === "cancel"
+                ? `Mark hearing "${confirmAction.event.title}" as Cancelled?`
+                : `Permanently delete "${confirmAction?.event.title}" from the calendar? This cannot be undone.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>Keep</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => {
-                if (confirmDeleteEvent) {
-                  deleteEvent.mutate(confirmDeleteEvent._id);
-                  setConfirmDeleteEvent(null);
+                if (confirmAction) {
+                  deleteEvent.mutate({
+                    id: confirmAction.event._id,
+                    permanent: confirmAction.mode === "delete",
+                  });
+                  setConfirmAction(null);
                 }
               }}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              className={
+                confirmAction?.mode === "cancel"
+                  ? "bg-amber-600 text-white hover:bg-amber-700"
+                  : "bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              }
             >
-              Delete / Cancel
+              {confirmAction?.mode === "cancel" ? "Cancel Hearing" : "Delete Event"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

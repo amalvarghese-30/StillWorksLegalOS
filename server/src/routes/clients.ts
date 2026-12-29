@@ -69,48 +69,67 @@ router.get("/", async (req: Request, res: Response) => {
     if (type && type !== "All") filter["type"] = type;
     if (kyc && kyc !== "All") filter["kyc"] = kyc;
 
-    // Universal search: text index for full-text, fallback to regex
+    // Universal search: normalized phone matching + text/regex search respecting active/archived filter
     if (search && search.trim()) {
-      // Try text search first
-      const textResults = await Client.find(
-        { $text: { $search: search.trim() } },
-        { score: { $meta: "textScore" } },
-      )
-        .sort({ score: { $meta: "textScore" } })
-        .limit(50)
-        .lean();
+      const trimmed = search.trim();
+      const digitsOnly = trimmed.replace(/\D/g, "");
+      const isPhoneLike = /^[\d\s+\-()]{4,}$/.test(trimmed) && digitsOnly.length >= 4;
 
-      if (textResults.length > 0) {
-        // Filter text results by accessible clients for non-admins without clients permission
-        if (req.user!.role !== "admin" && !req.user?.permissions?.clients) {
-          const accessibleIds = await getAccessibleClientIds(req.userId!, req.user!.role);
-          const filtered = textResults.filter((c) => accessibleIds.includes(c._id.toString()));
-          res.json({
-            clients: filtered,
-            total: filtered.length,
-            page: 1,
-            totalPages: 1,
-          });
-        } else {
-          res.json({
-            clients: textResults,
-            total: textResults.length,
-            page: 1,
-            totalPages: 1,
-          });
+      if (isPhoneLike) {
+        let localDigits = digitsOnly;
+        if (localDigits.length > 10 && localDigits.startsWith("91")) {
+          localDigits = localDigits.slice(2);
+        } else if (localDigits.length === 11 && localDigits.startsWith("0")) {
+          localDigits = localDigits.slice(1);
         }
-        return;
-      }
+        const flexPhoneRegex = new RegExp(localDigits.split("").join("[\\s\\-]*"), "i");
+        filter["$or"] = [
+          { phone: flexPhoneRegex },
+          { "extraContacts.phone": flexPhoneRegex },
+        ];
+      } else {
+        // Try text search first (preserving tag/archived filters)
+        const textResults = await Client.find(
+          { ...filter, $text: { $search: trimmed } },
+          { score: { $meta: "textScore" } },
+        )
+          .sort({ score: { $meta: "textScore" } })
+          .limit(50)
+          .lean();
 
-      // Fallback to regex on indexed fields
-      const regex = new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
-      filter["$or"] = [
-        { name: regex },
-        { phone: regex },
-        { pan: regex },
-        { aadhar: regex },
-        { email: regex },
-      ];
+        if (textResults.length > 0) {
+          if (req.user!.role !== "admin" && !req.user?.permissions?.clients) {
+            const accessibleIds = await getAccessibleClientIds(req.userId!, req.user!.role);
+            const filtered = textResults.filter((c) => accessibleIds.includes(c._id.toString()));
+            res.json({
+              clients: filtered,
+              total: filtered.length,
+              page: 1,
+              totalPages: 1,
+            });
+          } else {
+            res.json({
+              clients: textResults,
+              total: textResults.length,
+              page: 1,
+              totalPages: 1,
+            });
+          }
+          return;
+        }
+
+        // Fallback to regex on indexed fields
+        const collapsed = trimmed.replace(/\s+/g, " ");
+        const regex = new RegExp(collapsed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+"), "i");
+        filter["$or"] = [
+          { name: regex },
+          { phone: regex },
+          { "extraContacts.phone": regex },
+          { pan: regex },
+          { aadhar: regex },
+          { email: regex },
+        ];
+      }
     }
 
     const pageNum = Math.max(1, parseInt(page, 10) || 1);

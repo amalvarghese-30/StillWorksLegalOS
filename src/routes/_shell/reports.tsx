@@ -1958,7 +1958,7 @@ function FirmAnalyticsView({
             {/* Task Status */}
             <SectionCard
               title="Task Operational Lifecycle"
-              description="Mutually exclusive operational task stages. Total tasks: "
+              description={`Mutually exclusive operational task stages. Total tasks: ${analytics.tasks.statusDistribution.reduce((sum, s) => sum + (s.value || 0), 0)}`}
               icon={CheckSquare}
             >
               <div className="space-y-4">

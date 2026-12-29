@@ -1389,10 +1389,30 @@ function TasksPage() {
       {/* Empty (when not in upcoming view) */}
       {!isLoading && (!isError || Boolean(data)) && view !== "upcoming" && tasks.length === 0 && (
         <div className="rounded-lg border border-border bg-card p-16 text-center shadow-soft">
-          <p className="text-title font-semibold">No tasks yet</p>
-          <p className="mt-2 text-helper text-muted-foreground">
-            Create your first task to get started.
-          </p>
+          {search.trim() || activeFilterCount > 0 ? (
+            <>
+              <p className="text-title font-semibold">No tasks match your search</p>
+              <p className="mt-2 text-helper text-muted-foreground">
+                Try adjusting or clearing your search and active filters.
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={clearAllFilters}
+                className="mt-4 rounded-md"
+              >
+                <X size={14} className="mr-1.5" /> Clear
+              </Button>
+            </>
+          ) : (
+            <>
+              <p className="text-title font-semibold">No tasks yet</p>
+              <p className="mt-2 text-helper text-muted-foreground">
+                Create your first task to get started.
+              </p>
+            </>
+          )}
         </div>
       )}
 

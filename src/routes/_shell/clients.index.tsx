@@ -20,13 +20,15 @@ import {
   SlidersHorizontal,
   X,
   Link2,
+  RotateCcw,
 } from "lucide-react";
+import { toast } from "sonner";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { StatusPill } from "@/components/common/StatusPill";
 import { Button } from "@/components/ui/button";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSocketEvent } from "@/lib/socket";
-import { useClients, clientKeys, type ClientRecord } from "@/services/clients";
+import { useClients, useUpdateClient, clientKeys, type ClientRecord } from "@/services/clients";
 import { useCases, caseKeys, type CaseRecord } from "@/services/cases";
 import { useEmployees } from "@/services/admin";
 import { useCategories } from "@/services/categories";
@@ -85,20 +87,31 @@ function toneForCaseStatus(s: string): "primary" | "success" | "warning" | "mute
   return map[s] ?? "primary";
 }
 
-function ClientCard({ c }: { c: ClientRecord }) {
+function ClientCard({
+  c,
+  onRestore,
+  isRestoring,
+}: {
+  c: ClientRecord;
+  onRestore?: (client: ClientRecord) => void;
+  isRestoring?: boolean;
+}) {
   return (
     <article className="lift group flex flex-col justify-between rounded-xl sm:rounded-2xl border border-border bg-card p-4 sm:p-6 shadow-soft transition-all duration-150 hover:border-primary/40">
       <div>
         <Link to="/clients/$clientId" params={{ clientId: c._id }}>
-          <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3">
+          <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-3">
             <span className="gradient-primary grid size-12 shrink-0 place-items-center rounded-full font-display font-semibold text-primary-foreground shadow-xs">
               {c.name.slice(0, 1)}
             </span>
             <div className="min-w-0">
-              <h2 className="truncate font-display text-[16px] sm:text-[17px] font-semibold text-foreground group-hover:text-primary transition-colors">
+              <h2
+                title={c.name}
+                className="line-clamp-2 break-words font-display text-[15px] sm:text-[17px] font-semibold leading-snug text-foreground group-hover:text-primary transition-colors"
+              >
                 {c.name}
               </h2>
-              <p className="truncate text-caption text-muted-foreground">
+              <p className="mt-0.5 text-caption text-muted-foreground whitespace-normal">
                 {c.type} · Since {formatSafeDate(c.createdAt, "—")}
               </p>
             </div>
@@ -183,6 +196,8 @@ function ClientsPage() {
   const searchParams = Route.useSearch();
   const [viewMode, setViewMode] = useState<"clients" | "cases">(searchParams.view || "clients");
   const [clientSearch, setClientSearch] = useState(searchParams.search || "");
+  const [clientTagFilter, setClientTagFilter] = useState<"active" | "archived">("active");
+  const updateClient = useUpdateClient();
   const [caseSearch, setCaseSearch] = useState("");
   const [caseStatusFilter, setCaseStatusFilter] = useState<string>(searchParams.status || "All");
   const [casePriorityFilter, setCasePriorityFilter] = useState<string>("All");
@@ -214,7 +229,10 @@ function ClientsPage() {
     error: clientsError,
     refetch: refetchClients,
     isFetching: isClientsFetching,
-  } = useClients(clientSearch.trim() ? { search: clientSearch } : {});
+  } = useClients({
+    ...(clientSearch.trim() ? { search: clientSearch } : {}),
+    ...(clientTagFilter === "archived" ? { tag: "Archived", includeArchived: "true" } : {}),
+  });
 
   const {
     data: casesData,
@@ -425,17 +443,55 @@ function ClientsPage() {
       {/* ── CLIENTS DIRECTORY VIEW ── */}
       {viewMode === "clients" && (
         <>
-          <label className="mb-6 flex items-center gap-3 rounded-pill border border-border bg-card px-4 py-2.5 shadow-soft">
-            <Search size={18} strokeWidth={1.75} className="shrink-0 text-muted-foreground" />
-            <input
-              type="search"
-              aria-label="Search clients"
-              placeholder="Search clients by name, phone, PAN, Aadhar…"
-              value={clientSearch}
-              onChange={(e) => setClientSearch(e.target.value)}
-              className="min-w-0 flex-1 bg-transparent text-helper outline-none"
-            />
-          </label>
+          <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center">
+            <label className="flex flex-1 items-center gap-3 rounded-pill border border-border bg-card px-4 py-2.5 shadow-soft">
+              <Search size={18} strokeWidth={1.75} className="shrink-0 text-muted-foreground" />
+              <input
+                type="search"
+                aria-label="Search clients"
+                placeholder="Search clients by name, phone, PAN, Aadhar…"
+                value={clientSearch}
+                onChange={(e) => setClientSearch(e.target.value)}
+                className="min-w-0 flex-1 bg-transparent text-helper outline-none"
+              />
+              {clientSearch && (
+                <button
+                  type="button"
+                  onClick={() => setClientSearch("")}
+                  className="text-muted-foreground hover:text-foreground"
+                  aria-label="Clear search"
+                >
+                  <X size={15} />
+                </button>
+              )}
+            </label>
+            <div className="inline-flex rounded-pill border border-border bg-card p-1 shadow-soft self-start sm:self-auto">
+              <button
+                type="button"
+                onClick={() => setClientTagFilter("active")}
+                className={cn(
+                  "rounded-pill px-3.5 py-1.5 text-xs font-semibold transition-colors",
+                  clientTagFilter === "active"
+                    ? "bg-primary text-primary-foreground"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                Active
+              </button>
+              <button
+                type="button"
+                onClick={() => setClientTagFilter("archived")}
+                className={cn(
+                  "rounded-pill px-3.5 py-1.5 text-xs font-semibold transition-colors",
+                  clientTagFilter === "archived"
+                    ? "bg-primary text-primary-foreground"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                Archived
+              </button>
+            </div>
+          </div>
 
           {/* Loading */}
           {isClientsLoading && (
@@ -500,7 +556,28 @@ function ClientsPage() {
           {!isClientsLoading && (!isClientsError || Boolean(clientsData)) && clientsData && clientsData.clients.length > 0 && (
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {clientsData.clients.map((c) => (
-                <ClientCard key={c._id} c={c} />
+                <div key={c._id} className="flex flex-col gap-2">
+                  <ClientCard c={c} />
+                  {c.tag === "Archived" && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={updateClient.isPending}
+                      onClick={async () => {
+                        try {
+                          await updateClient.mutateAsync({ id: c._id, data: { tag: "Active" } });
+                          toast.success(`Client "${c.name}" restored to Active`);
+                        } catch {
+                          toast.error("Failed to restore client");
+                        }
+                      }}
+                      className="h-8 gap-1.5 rounded-lg text-xs text-emerald-700 border-emerald-500/30 hover:bg-emerald-500/10"
+                    >
+                      <RotateCcw size={13} /> Restore Client
+                    </Button>
+                  )}
+                </div>
               ))}
             </div>
           )}

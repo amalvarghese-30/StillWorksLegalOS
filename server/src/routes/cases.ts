@@ -2299,6 +2299,52 @@ router.delete("/:id", requireResourceAccess("case"), async (req: Request, res: R
       return;
     }
 
+    const permanent = req.query["permanent"] === "true" || req.query["permanent"] === "1";
+
+    if (permanent) {
+      const existing = await Case.findById(req.params["id"]);
+      if (!existing) {
+        res.status(404).json({ message: "Case not found" });
+        return;
+      }
+
+      const [deletedTasks, deletedEvents, deletedHearings] = await Promise.all([
+        Task.deleteMany({ caseId: existing._id }),
+        CalendarEvent.deleteMany({ caseId: existing._id }),
+        HearingRecord.deleteMany({ caseId: existing._id }),
+        DocumentModel.deleteMany({ caseId: existing._id }),
+        ApprovalRequest.deleteMany({ entityType: "Case", entityId: existing._id }),
+        Case.findByIdAndDelete(existing._id),
+      ]);
+
+      await AuditLog.logWithActivity(
+        {
+          userId: new mongoose.Types.ObjectId(req.userId!),
+          userName: req.user?.name ?? "Unknown",
+          action: "delete",
+          resource: "case",
+          resourceId: existing._id.toString(),
+          resourceName: existing.title,
+          details: `Case permanently deleted (${deletedTasks.deletedCount} tasks, ${deletedEvents.deletedCount} calendar events, ${deletedHearings.deletedCount} hearings removed)`,
+          ip: req.ip,
+          userAgent: req.headers["user-agent"],
+        },
+        req.app.get("io"),
+      );
+
+      const io = req.app.get("io");
+      if (io) {
+        io.emit("case:deleted", { caseId: existing._id.toString() });
+        io.emit("task:updated", { caseId: existing._id.toString() });
+      }
+
+      res.json({
+        message: "Case and associated records permanently deleted",
+        case: existing,
+      });
+      return;
+    }
+
     const record = await Case.findByIdAndUpdate(
       req.params["id"],
       {
@@ -2328,8 +2374,20 @@ router.delete("/:id", requireResourceAccess("case"), async (req: Request, res: R
       return;
     }
 
-    await CalendarEvent.deleteMany({ caseId: record._id });
-    await HearingRecord.deleteMany({ caseId: record._id });
+    await Promise.all([
+      Task.updateMany(
+        { caseId: record._id, isDeleted: { $ne: true } },
+        {
+          $set: {
+            isDeleted: true,
+            deletedAt: new Date(),
+            deletedBy: new mongoose.Types.ObjectId(req.userId!),
+          },
+        },
+      ),
+      CalendarEvent.deleteMany({ caseId: record._id }),
+      HearingRecord.deleteMany({ caseId: record._id }),
+    ]);
 
     await AuditLog.logWithActivity(
       {

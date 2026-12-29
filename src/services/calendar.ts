@@ -123,8 +123,12 @@ export function useRecordHearing() {
 
 export function useDeleteEvent() {
   const qc = useQueryClient();
-  return useMutation<{ message: string }, Error, string>({
-    mutationFn: (id) => api.delete(`/calendar/events/${id}`),
+  return useMutation<{ message: string }, Error, string | { id: string; permanent?: boolean }>({
+    mutationFn: (arg) => {
+      const id = typeof arg === "string" ? arg : arg.id;
+      const permanent = typeof arg === "object" && arg.permanent;
+      return api.delete(`/calendar/events/${id}${permanent ? "?permanent=true" : ""}`);
+    },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: calendarKeys.all });
       qc.invalidateQueries({ queryKey: ["cases"] });

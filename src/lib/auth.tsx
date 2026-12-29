@@ -178,8 +178,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
     init();
 
+    const handleSessionExpired = () => {
+      if (!isMounted) return;
+      setUser(null);
+      void clearTokens();
+      window.localStorage.removeItem(STORAGE_KEY);
+      window.sessionStorage.removeItem(STORAGE_KEY);
+      const currentHash = window.location.hash;
+      if (!currentHash.startsWith("#/login")) {
+        window.location.hash = "#/login";
+      }
+    };
+    window.addEventListener("auth:session-expired", handleSessionExpired);
+
     return () => {
       isMounted = false;
+      window.removeEventListener("auth:session-expired", handleSessionExpired);
     };
   }, []);
 

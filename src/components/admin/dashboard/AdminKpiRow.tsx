@@ -119,7 +119,7 @@ export function AdminKpiRow({
 
             {/* Bottom row: Label */}
             <div className="mt-4">
-              <span className="text-xs sm:text-sm font-semibold tracking-tight text-foreground/90 group-hover:text-foreground transition-colors block truncate">
+              <span className="text-xs sm:text-sm font-semibold tracking-tight text-foreground/90 group-hover:text-foreground transition-colors block leading-snug whitespace-normal break-words">
                 {c.title}
               </span>
             </div>

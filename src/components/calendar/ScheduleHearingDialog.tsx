@@ -297,8 +297,12 @@ export function ScheduleHearingDialog({ open, onClose, initialDate, eventToEdit 
                   required
                   value={startDate}
                   onChange={(e) => {
-                    setStartDate(e.target.value);
-                    if (!endDate) setEndDate(e.target.value);
+                    const val = e.target.value;
+                    setStartDate(val);
+                    const yearNum = /^\d{4}-\d{2}-\d{2}$/.test(val) ? Number(val.slice(0, 4)) : 0;
+                    if (!endDate && yearNum >= 1900) {
+                      setEndDate(val);
+                    }
                   }}
                   className="h-11 rounded-md"
                 />

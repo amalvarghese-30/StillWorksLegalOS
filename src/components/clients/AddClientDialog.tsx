@@ -1271,6 +1271,14 @@ export function AddClientDialog({ open, onClose }: AddClientDialogProps) {
                 id="client-phone"
                 value={form.phone}
                 onChange={(e) => update("phone", sanitizePhone(e.target.value))}
+                onBlur={() => {
+                  if (form.phone.trim()) {
+                    const pCheck = validatePhone(form.phone);
+                    if (!pCheck.valid) {
+                      setFieldErrors((prev) => ({ ...prev, phone: pCheck.error ?? "Phone must be 10 digits" }));
+                    }
+                  }
+                }}
                 placeholder="9876543210"
                 className={`h-11 rounded-md ${fieldErrors.phone ? "border-destructive focus-visible:ring-destructive" : ""}`}
               />
@@ -1286,6 +1294,14 @@ export function AddClientDialog({ open, onClose }: AddClientDialogProps) {
                 type="email"
                 value={form.email}
                 onChange={(e) => update("email", e.target.value)}
+                onBlur={() => {
+                  if (form.email.trim()) {
+                    const eCheck = validateEmail(form.email);
+                    if (!eCheck.valid) {
+                      setFieldErrors((prev) => ({ ...prev, email: eCheck.error ?? "Invalid email format" }));
+                    }
+                  }
+                }}
                 placeholder="client@firm.com"
                 className={`h-11 rounded-md ${fieldErrors.email ? "border-destructive focus-visible:ring-destructive" : ""}`}
               />
@@ -1410,6 +1426,14 @@ export function AddClientDialog({ open, onClose }: AddClientDialogProps) {
                   id="client-aadhar"
                   value={form.aadhar}
                   onChange={(e) => update("aadhar", sanitizeAadhaar(e.target.value))}
+                  onBlur={() => {
+                    if (form.aadhar.trim()) {
+                      const aCheck = validateAadhaar(form.aadhar);
+                      if (!aCheck.valid) {
+                        setFieldErrors((prev) => ({ ...prev, aadhar: aCheck.error ?? "Aadhaar must be exactly 12 digits" }));
+                      }
+                    }
+                  }}
                   placeholder="123456789012"
                   maxLength={12}
                   className={`h-11 rounded-md ${fieldErrors.aadhar ? "border-destructive focus-visible:ring-destructive" : ""}`}
@@ -1424,6 +1448,14 @@ export function AddClientDialog({ open, onClose }: AddClientDialogProps) {
                   id="client-pan"
                   value={form.pan}
                   onChange={(e) => update("pan", sanitizePan(e.target.value))}
+                  onBlur={() => {
+                    if (form.pan.trim()) {
+                      const panCheck = validatePan(form.pan);
+                      if (!panCheck.valid) {
+                        setFieldErrors((prev) => ({ ...prev, pan: panCheck.error ?? "Invalid PAN format (e.g. ABCDE1234F)" }));
+                      }
+                    }
+                  }}
                   placeholder="ABCDE1234F"
                   maxLength={10}
                   className={`h-11 rounded-md uppercase ${fieldErrors.pan ? "border-destructive focus-visible:ring-destructive" : ""}`}
@@ -1433,7 +1465,10 @@ export function AddClientDialog({ open, onClose }: AddClientDialogProps) {
                 )}
               </div>
             </div>
-            {form.aadhar && form.pan && (
+            {form.aadhar.trim() &&
+              form.pan.trim() &&
+              validateAadhaar(form.aadhar).valid &&
+              validatePan(form.pan).valid && (
               <p className="mt-2 text-caption text-emerald-600 dark:text-emerald-400 font-medium">
                 ✓ Aadhaar and PAN provided — Identity verification will be auto-completed on creation.
               </p>
