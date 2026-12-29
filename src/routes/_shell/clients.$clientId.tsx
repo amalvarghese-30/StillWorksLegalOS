@@ -777,30 +777,34 @@ function ClientProfile() {
         subtitle={`${record.type} · ${record.tag} · Verification: ${record.kyc}`}
         actions={
           <div className="flex items-center gap-2 flex-wrap">
-            <Button
-              variant="default"
-              className="gradient-primary text-primary-foreground shadow-soft rounded-md"
-              onClick={() => setShowAddCaseDialog(true)}
-            >
-              <Briefcase size={15} strokeWidth={1.75} />
-              Add Case
-            </Button>
-            <Button
-              variant="outline"
-              className="rounded-md"
-              onClick={() => setShowAddTaskDialog(true)}
-            >
-              <CheckSquare size={15} strokeWidth={1.75} />
-              Add Task
-            </Button>
-            <Button
-              variant="outline"
-              className="rounded-md"
-              onClick={() => setShowUploadDocDialog(true)}
-            >
-              <FileText size={15} strokeWidth={1.75} />
-              Upload Document
-            </Button>
+            {record.tag !== "Archived" && (
+              <>
+                <Button
+                  variant="default"
+                  className="gradient-primary text-primary-foreground shadow-soft rounded-md"
+                  onClick={() => setShowAddCaseDialog(true)}
+                >
+                  <Briefcase size={15} strokeWidth={1.75} />
+                  Add Case
+                </Button>
+                <Button
+                  variant="outline"
+                  className="rounded-md"
+                  onClick={() => setShowAddTaskDialog(true)}
+                >
+                  <CheckSquare size={15} strokeWidth={1.75} />
+                  Add Task
+                </Button>
+                <Button
+                  variant="outline"
+                  className="rounded-md"
+                  onClick={() => setShowUploadDocDialog(true)}
+                >
+                  <FileText size={15} strokeWidth={1.75} />
+                  Upload Document
+                </Button>
+              </>
+            )}
             <Button
               variant="outline"
               className="rounded-md"

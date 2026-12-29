@@ -220,8 +220,23 @@ export function useDeleteClient() {
       const permanent = typeof param === "object" ? param.permanent : false;
       return api.delete(`/clients/${id}${permanent ? "?permanent=true" : ""}`);
     },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: clientKeys.all });
+    onSuccess: async (_data, param) => {
+      const deletedId = typeof param === "string" ? param : param.id;
+      const isPermanent = typeof param === "object" ? Boolean(param.permanent) : false;
+      qc.setQueriesData<ClientsResponse>({ queryKey: clientKeys.lists() }, (old) => {
+        if (!old || !Array.isArray(old.clients)) return old;
+        // Remove immediately from active/non-archived cached lists (or all lists if permanent)
+        const nextClients = old.clients.filter((c) => {
+          if (c._id !== deletedId) return true;
+          return !isPermanent && c.tag === "Archived";
+        });
+        return {
+          ...old,
+          clients: nextClients,
+          total: Math.max(0, (old.total ?? old.clients.length) - (old.clients.length - nextClients.length)),
+        };
+      });
+      await qc.invalidateQueries({ queryKey: clientKeys.all });
       qc.invalidateQueries({ queryKey: ["cases"] });
       qc.invalidateQueries({ queryKey: ["tasks"] });
       qc.invalidateQueries({ queryKey: ["reports"] });

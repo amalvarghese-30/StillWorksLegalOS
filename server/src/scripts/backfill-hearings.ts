@@ -184,7 +184,9 @@ async function main() {
       const clientId = primaryParty ? (primaryParty.clientId as any)?._id ?? primaryParty.clientId : null;
 
       const eventTitle = `Hearing: ${c.number || "Case"} — ${c.title}`;
-      const eventDesc = `Court hearing for matter ${c.number || ""}. Court: ${c.court || "Court"}${c.judge ? `, Judge: ${c.judge}` : ""}.`;
+      const courtInfo = c.court ? ` Court: ${c.court}.` : "";
+      const judgeInfo = c.judge ? ` Judge: ${c.judge}.` : "";
+      const eventDesc = `Court hearing for matter ${c.number || ""}.${courtInfo}${judgeInfo}`;
 
       if (!existingEvent) {
         // No hearing event at all — create one

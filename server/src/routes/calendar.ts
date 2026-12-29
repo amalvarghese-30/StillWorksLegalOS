@@ -960,7 +960,9 @@ router.post("/events/:id/record-hearing", requireResourceAccess("calendarEvent")
       // 4. If nextHearingDate provided, create separate upcoming event
       if (parsedNextHearing) {
         const eventTitle = `Hearing: ${caseRecord.number || "Case"} — ${caseRecord.title}`;
-        const eventDesc = `Court hearing for matter ${caseRecord.number || ""}. Court: ${caseRecord.court || "Court"}${caseRecord.judge ? `, Judge: ${caseRecord.judge}` : ""}.`;
+        const courtInfo = caseRecord.court ? ` Court: ${caseRecord.court}.` : "";
+        const judgeInfo = caseRecord.judge ? ` Judge: ${caseRecord.judge}.` : "";
+        const eventDesc = `Court hearing for matter ${caseRecord.number || ""}.${courtInfo}${judgeInfo}`;
 
         // Resolve primary client party
         const primaryParty = (caseRecord.parties || []).find(

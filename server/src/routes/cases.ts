@@ -919,7 +919,11 @@ router.post("/", async (req: Request, res: Response) => {
       }
     }
 
-    // Non-admins can only assign to themselves. Ensure valid ObjectId if specified.
+    // Non-admins can only assign to themselves. Admins can explicitly leave unassigned ([] / null).
+    const explicitEmptyAssignees =
+      (Array.isArray(assignedTo) && assignedTo.length === 0) ||
+      (Array.isArray(req.body.assignedUsers) && req.body.assignedUsers.length === 0) ||
+      assignedTo === null;
     let finalAssignedUsers: mongoose.Types.ObjectId[] = [];
     if (userRole === "admin") {
       const rawAssignees = Array.isArray(req.body.assignedUsers)
@@ -931,10 +935,10 @@ router.post("/", async (req: Request, res: Response) => {
         .filter((id: string) => mongoose.Types.ObjectId.isValid(id))
         .map((id: string) => new mongoose.Types.ObjectId(id));
     }
-    if (finalAssignedUsers.length === 0) {
+    if (finalAssignedUsers.length === 0 && (!explicitEmptyAssignees || userRole !== "admin")) {
       finalAssignedUsers = [new mongoose.Types.ObjectId(userId)];
     }
-    const finalAssignedTo = finalAssignedUsers[0];
+    const finalAssignedTo = finalAssignedUsers[0] ?? null;
 
     let parsedNextHearing: Date | null = null;
     if (nextHearing) {
